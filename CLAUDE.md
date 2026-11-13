@@ -77,6 +77,15 @@ Layout that matters:
       - Corrective profile: +3.5° (intermediate control) and +2.7° (stiff). Lerner: +3.0 / +1.3°. Demand-following: +0.2 / +1.3°.
       - Soft control (×0.8) is unreliable here: exo-off tracking error is 12°.
       - Against NO device, the exo's mass costs ~2–3° of extra flexion (exo off vs none), so the net gain of the corrective profile is +0.7° (intermediate) to +3.8° (stiff) at mid-stance.
+  - Exo controller: `scripts/controlador_exo.py`, class `MaquinaEstados` (one per knee, 500 Hz, causal). It is the single source of the state machine and sensor model (FSR noise, 14-bit encoder, 10 ms velocity window, 20 ms latency, ±6 N·m).
+    - States: APOYO / OSC_TEMPRANA / OSC_TARDIA. Stance progress = time since contact / estimated stance, adapted each step.
+    - Debounce is required: `APOYO_MINIMO` = 150 ms, and adaptation only within `ADAPTACION` = 0.6–1.5×. Without it, the simulated foot bounces at heel strike, the FSR dips below 5 %, and the stance estimate collapses.
+    - Used by `resultados_proyecto.sensores` (fig3, open loop on C8's recorded signals) and by `marcha_musculos_6y.Simulacion(control="sensores")`. The latter is CLOSED LOOP: it reads the model's `fsr_*` and `encoder_rodilla_*_pos` sensors, and its torque drives the model. `control="reloj"` sends the profile by reference % of cycle.
+    - `CONTROL_VER` = "sensores" and `RIGIDEZ_VER` = 1.25 for the viewer and `comparar_marcha --musculos`.
+    - Closed-loop results (corrective profile): mid-stance extension +5.3° (×1.25) and +2.2° (×2.0) vs exo off. Detected stance matches reference stance in 98.9–99.4 % of samples. At ×0.8 the corrective profile (clock or closed loop) gets out of control (tracking error > `ERROR_MAXIMO` = 15°), so those runs are not plotted or tabulated.
+    - Joint limits: MyoConverter writes `limited="false"` on EVERY joint of the 6y model. `marcha_6y.spec_modelo` turns on the knee limit (−120…+10°), and `exo.agregar_exo` sets the exo stops (0…100° flexion) and `limited` true. Without this the soft closed loop hyperextended the knee to −63°. Other joints are still unlimited.
+    - Software safety in `controlador_exo`: no extensor torque below `FLEXION_MINIMA` = 5° of flexion.
+    - Caveat: foot contact is still gated by the reference stance, so FSR contact timing follows the measured gait.
   - RECOMMENDED exo profile: `musculos_6y.perfil_correctivo`.
     - Shape: in stance it follows the demand like `perfil_propuesto`, floored at `NIVEL_APOYO` = 0.15 N·m/kg and capped at `TORQUE_NOMINAL` = 4 N·m; it is zero in early swing and ramps to `NIVEL_FINAL` = 0.05 N·m/kg from `OSC_TARDIA` = 80 %.
     - Mid-stance knee extension in the muscle simulation: +3.7° (soft control), +5.9° (intermediate, best tracking) and +1.2° (stiff). The demand-following profile gives only +1–1.3°.

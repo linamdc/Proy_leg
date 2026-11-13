@@ -49,6 +49,9 @@ LARGO_BARRA = {"muslo": 0.75, "pierna": 1.0}
 AREA_ALMOHADILLA = (0.08, 0.05)  # m (mediolateral, proximal-distal): 40 cm²
 
 TOPE_FLEXION_EXO = 100.0   # ° de flexión, tope mecánico (rango 0–100°)
+# Tope de extensión: el exo no deja hiperextender la rodilla (seguridad: el
+# motor empuja hacia la extensión). 0° = rodilla recta.
+TOPE_EXTENSION_EXO = 0.0   # °
 
 # El color va en rgba y no solo en el material: las clases por defecto de los
 # modelos fijan rgba y eso taparía el color del material.
@@ -318,12 +321,16 @@ def agregar_exo(spec, model, data, *, femur, tibia, talus, rodilla, lateral, ade
                             quat=quat(R, anterior, unit(np.cross(lateral, anterior))), group=GRUPO_MASA,
                             rgba=COLOR_SENSOR)
 
+    # Topes mecánicos del exo: 0° (extensión) a TOPE_FLEXION_EXO. Se activa el
+    # límite de la junta: en el modelo de 6 años MyoConverter deja todas las
+    # juntas sin límite (limited="false") y los topes no harían nada.
     junta = spec.joint(junta_rodilla)
-    tope = np.radians(TOPE_FLEXION_EXO)
+    tope, recta = np.radians(TOPE_FLEXION_EXO), np.radians(TOPE_EXTENSION_EXO)
     if signo_flexion > 0:
-        junta.range = [junta.range[0], min(junta.range[1], tope)]
+        junta.range = [max(junta.range[0], recta), min(junta.range[1], tope)]
     else:
-        junta.range = [max(junta.range[0], -tope), junta.range[1]]
+        junta.range = [max(junta.range[0], -tope), min(junta.range[1], -recta)]
+    junta.limited = mujoco.mjtLimited.mjLIMITED_TRUE
     junta.armature += INERCIA_REFLEJADA
 
     # ctrl positivo = torque EXTENSOR: gear opuesto al signo de la flexión.

@@ -154,6 +154,14 @@ class ComparacionMusculos(Comparacion):
         return estado
 
 
+def ascii_visor(s):
+    """El texto del visor de MuJoCo solo admite ASCII."""
+    for a, b in (("ñ", "n"), ("Ñ", "N"), ("°", " grados"), ("·", "."), ("á", "a"), ("é", "e"), ("í", "i"),
+                 ("ó", "o"), ("ú", "u")):
+        s = s.replace(a, b)
+    return s
+
+
 def texto(e):
     linea = f"{e['titulo']}: {e['fase']:<13} rodilla {e['rodilla']:5.1f}°"
     if e["exo"] is not None:
@@ -177,10 +185,12 @@ def ver(comp, lento):
         while visor.is_running():
             estado = comp.poner((time.time() - inicio) / lento)
             try:
-                visor.set_texts([(mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPLEFT,
-                                  "\n".join(e["titulo"] for e in estado),
-                                  "\n".join(f"{e['fase']}  rodilla {e['rodilla']:4.0f}°"
-                                            + (f"  exo {e['exo']:.1f} N·m" if e["exo"] is not None else "")
+                # la fuente del visor solo tiene ASCII (sin ñ, ° ni ·); abajo a la
+                # izquierda para que no lo tapen los paneles (Tab / Shift+Tab los ocultan)
+                visor.set_texts([(mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT,
+                                  "\n".join(ascii_visor(e["titulo"]) for e in estado),
+                                  "\n".join(f"{ascii_visor(e['fase']):<13} rodilla {e['rodilla']:3.0f} grados"
+                                            + (f"   exo {e['exo']:.1f} N.m" if e["exo"] is not None else "")
                                             for e in estado))])
             except Exception:
                 pass

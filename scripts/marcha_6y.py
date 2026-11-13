@@ -222,9 +222,15 @@ def cargar_modelo(con_exo):
 def spec_modelo(con_exo):
     """MjSpec del niño de 6 años, con o sin el exoesqueleto (sin compilar)."""
     spec = mujoco.MjSpec.from_file(str(MODELO))
+    # MyoConverter deja todas las juntas sin límite (limited="false"). La
+    # rodilla necesita su tope anatómico (-120° a +10°, en este modelo la
+    # flexión es negativa): sin él, con el exo empujando hacia la extensión y
+    # un control débil, la rodilla se hiperextendía hasta 60°.
+    for lado in LADOS:
+        spec.joint(f"knee_angle_{lado}").limited = mujoco.mjtLimited.mjLIMITED_TRUE
     if con_exo:
         # El mismo exoesqueleto que la pierna MyoLeg (exo.py), en las dos
-        # piernas: piezas con su masa, inercia del rotor, tope de 100° y
+        # piernas: piezas con su masa, inercia del rotor, topes de 0° y 100° y
         # actuador saturado a ±6 N·m. Las piezas se ubican con las piernas
         # extendidas (qpos0, que es una pose válida: ver ajustar_mujoco316.py).
         model = spec.compile()

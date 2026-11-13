@@ -102,6 +102,8 @@ python scripts/comparar_marcha.py --musculos       # niño sano | con PC simulad
 python scripts/comparar_marcha.py --musculos --gif # lo mismo como resultados/comparacion_musculos.gif
 ```
 
+El exo de la simulación con músculos se controla en **lazo cerrado**: la máquina de estados de `scripts/controlador_exo.py` lee los FSR de la plantilla y el encoder del motor del propio modelo (500 Hz, con ruido y 20 ms de latencia) y su torque mueve ese modelo. Es el mismo controlador de `fig3_sensores`.
+
 ### Dinámica inversa (torque biológico de rodilla con y sin exo)
 
 ```bash

@@ -49,6 +49,8 @@ import numpy as np
 import dinamica_inversa_6y as di
 import marcha_6y as m6
 import musculos_6y as mu
+from controlador_exo import (BITS_ENCODER, FRECUENCIA, LATENCIA, RUIDO_FSR, UMBRAL_APOYO,
+                             UMBRAL_EXTENSION, MaquinaEstados)
 
 RESULTADOS = Path(__file__).resolve().parents[1] / "resultados"
 G = 9.81
@@ -56,18 +58,14 @@ G = 9.81
 # Los perfiles del exo (propuesto y correctivo) y sus parámetros están en
 # musculos_6y.py (perfil_propuesto, perfil_correctivo).
 
-# Sensores y control (sección 4 y 5 del documento)
-FRECUENCIA = 500                 # Hz, controlador
-LATENCIA = 0.020                 # s, del evento al cambio de torque (requerimiento ≤ 20 ms)
-RUIDO_FSR = 0.02                 # pesos corporales (desvío estándar)
-UMBRAL_APOYO = (0.10, 0.05)      # pesos corporales: entra / sale (histéresis)
-BITS_ENCODER = 14
-UMBRAL_EXTENSION = 150.0         # °/s de extensión que marcan la oscilación tardía
+# Sensores y control (sección 4 y 5 del documento): constantes y máquina de
+# estados en controlador_exo.py (la misma que usa la simulación en lazo cerrado).
 ZANCADAS = 3
 
 TINTA, SUAVE, REJILLA = "#3d3d3a", "#73726c", "#e6e5e0"
 C_SANO, C_P4, C_C8 = "#8a8983", "#eb6834", "#2a78d6"
 C_SIN, C_LERNER, C_PROP, C_CORR = "#2a78d6", "#eb6834", "#1a9e5c", "#7b3fbf"
+C_CORR_RELOJ = "#b79ce0"          # correctivo mandado por reloj (sin sensores), más claro
 
 
 def estilo(ax, titulo, xlabel, ylabel):
@@ -230,51 +228,17 @@ def sensores(D, semilla=1):
     fsr_real = np.interp(p, f["pct"], np.nan_to_num(f["fuerza_arriba_r"]), period=100) / G
     fsr_real = np.where(p < desp, fsr_real, 0.0)
     ang_real = -np.interp(p, curvas["pct"], curvas["knee_angle_r"], period=100)     # flexión, °
-    # sensores
-    fsr = np.maximum(fsr_real + rng.normal(0, RUIDO_FSR, t.size), 0)
-    paso = 360.0 / 2**BITS_ENCODER
-    enc = np.round(ang_real / paso) * paso
-    # velocidad: derivada del encoder con un filtro de media móvil de 10 ms. La
-    # marcha es periódica: se extiende la señal por los dos lados para que el
-    # filtro no invente picos en los bordes.
-    n = int(0.010 * FRECUENCIA)
-    extendida = np.concatenate([enc[-n:], enc, enc[:n]])
-    vel = np.gradient(np.convolve(extendida, np.ones(n) / n, mode="same"), 1 / FRECUENCIA)[n:-n]   # °/s, + = flexiona
-
+    # sensores y controlador (controlador_exo.py), muestra a muestra y causal;
     # perfil correctivo en función del avance dentro del apoyo (0..1)
     pr = D["corr"]
     ap = pr["pct"] < desp
-    perfil_s = pr["pct"][ap] / desp
-    perfil_tau = pr["exo"][ap]
-
-    # máquina de estados: APOYO / OSC_TEMPRANA / OSC_TARDIA
-    estado, fase_det, cmd = "OSC_TARDIA", [], []
-    t_contacto, apoyo_est = None, desp / 100 * z          # duración estimada del apoyo
-    t_tardia, tardia_dur = 0.0, (100 - mu.OSC_TARDIA) / 100 * z   # duración estimada de la oscilación tardía
-    pico_visto = False
+    ctrl = MaquinaEstados(pr["pct"][ap] / desp, pr["exo"][ap], apoyo_est=desp / 100 * z,
+                          tardia_dur=(100 - mu.OSC_TARDIA) / 100 * z, nivel_final=mu.NIVEL_FINAL * M, rng=rng)
+    fsr, enc, vel, fase_det, cmd = [], [], [], [], []
     for i in range(t.size):
-        if estado != "APOYO" and fsr[i] > UMBRAL_APOYO[0]:
-            estado, t_contacto = "APOYO", t[i]
-        elif estado == "APOYO" and fsr[i] < UMBRAL_APOYO[1]:
-            apoyo_est = 0.5 * apoyo_est + 0.5 * (t[i] - t_contacto)   # se adapta a cada niño
-            estado, pico_visto = "OSC_TEMPRANA", False
-        elif estado == "OSC_TEMPRANA":
-            if vel[i] < 0:
-                pico_visto = True                      # la rodilla ya empezó a extenderse
-            if pico_visto and -vel[i] > UMBRAL_EXTENSION:
-                estado, t_tardia = "OSC_TARDIA", t[i]
-        fase_det.append(estado)
-        if estado == "APOYO":
-            s = (t[i] - t_contacto) / apoyo_est
-            cmd.append(np.interp(s, perfil_s, perfil_tau, right=0.0))
-        elif estado == "OSC_TARDIA" and t_contacto is not None:
-            # rampa pequeña para llegar al contacto con la rodilla más extendida
-            cmd.append(min(1.0, (t[i] - t_tardia) / tardia_dur) * mu.NIVEL_FINAL * M)
-        else:
-            cmd.append(0.0)                            # oscilación temprana: modo libre
-    cmd = np.array(cmd)
-    retraso = int(LATENCIA * FRECUENCIA)
-    cmd = np.concatenate([np.zeros(retraso), cmd[:-retraso]])
+        cmd.append(ctrl.actualizar(t[i], fsr_real[i], ang_real[i]))
+        fsr.append(ctrl.fsr), enc.append(ctrl.enc), vel.append(ctrl.vel), fase_det.append(ctrl.estado)
+    fsr, enc, vel, cmd = map(np.array, (fsr, enc, vel, cmd))
     ideal = np.interp(p, pr["pct"], pr["exo"], period=100)
 
     # fases reales y errores de detección
@@ -340,13 +304,18 @@ def figura_sensores(D):
 
 def figura_postura():
     import marcha_musculos_6y as mm
-    perfiles = (("exo, sigue la demanda", "exo propuesto", C_PROP), ("exo, perfil de Lerner", "exo Lerner", C_LERNER),
-                ("exo, perfil CORRECTIVO", "exo correctivo", C_CORR))
+    # (nombre, perfil, control, color): "reloj" = el perfil según el % del ciclo
+    # medido; "sensores" = LAZO CERRADO, la máquina de estados lee los FSR y el
+    # encoder del modelo (controlador_exo.py), como el dispositivo real
+    perfiles = (("exo, sigue la demanda", "exo propuesto", "reloj", C_PROP),
+                ("exo, perfil de Lerner", "exo Lerner", "reloj", C_LERNER),
+                ("exo CORRECTIVO, por reloj", "exo correctivo", "reloj", C_CORR_RELOJ),
+                ("exo CORRECTIVO, lazo cerrado (sensores)", "exo correctivo", "sensores", C_CORR))
     res = {}
     for rig in mm.RIGIDECES:
         res[(rig, None)] = mm.correr(False, rig)
-        for _, perfil, _ in perfiles:
-            res[(rig, perfil)] = mm.correr(True, rig, perfil)
+        for nombre, perfil, control, _ in perfiles:
+            res[(rig, nombre)] = mm.correr(True, rig, perfil, control=control)
 
     fig, (a, b) = plt.subplots(1, 2, figsize=(15, 4.8), gridspec_kw=dict(width_ratios=[1.3, 1]))
     rig = mm.RIGIDECES[1]                       # control intermedio: el que mejor reproduce a C8
@@ -355,28 +324,30 @@ def figura_postura():
     x = np.arange(101)
     a.plot(x, mm.por_ciclo(base, "rod_ref"), color=SUAVE, ls=":", lw=1.6, label=f"{m6.NINO_CROUCH} medido")
     a.plot(x, mm.por_ciclo(base, "rod"), color=C_SIN, lw=2.2, label="simulado, exo apagado")
-    for nombre, perfil, col in perfiles:
-        a.plot(x, mm.por_ciclo(res[(rig, perfil)], "rod"), color=col, lw=2.8 if "CORRECTIVO" in nombre else 2,
+    for nombre, perfil, control, col in perfiles:
+        if nombre.endswith("por reloj"):
+            continue                                # en a) solo el correctivo en lazo cerrado
+        a.plot(x, mm.por_ciclo(res[(rig, nombre)], "rod"), color=col, lw=2.8 if "CORRECTIVO" in nombre else 2,
                label=f"simulado, {nombre}")
     estilo(a, f"a) Flexión de rodilla con los mismos músculos (control intermedio, reflejo x{rig})",
            "Ciclo de marcha (%)", "Flexión de rodilla (°)")
     a.legend(frameon=False, fontsize=8)
 
-    ancho = 0.25
+    ancho = 0.2
     etiquetas = {mm.RIGIDECES[0]: "control blando", mm.RIGIDECES[1]: "intermedio", mm.RIGIDECES[-1]: "control rígido"}
     print("\nCORRECCIÓN DE LA POSTURA (simulación con músculos): extensión de rodilla a mitad del apoyo (15–50 %)")
-    for k, (nombre, perfil, col) in enumerate(perfiles):
+    for k, (nombre, perfil, control, col) in enumerate(perfiles):
         valores = []
         for rig in mm.RIGIDECES:
-            a0, e = res[(rig, None)], res[(rig, perfil)]
-            ok = a0["ok"] and e["ok"] and mm.resumen(e)["error"] < 15      # descarta corridas que se descontrolan
+            a0, e = res[(rig, None)], res[(rig, nombre)]
+            ok = a0["ok"] and e["ok"] and mm.resumen(e)["error"] <= mm.ERROR_MAXIMO   # descarta las que se descontrolan
             valores.append(mm.resumen(a0)["rod_medio"] - mm.resumen(e)["rod_medio"] if ok else np.nan)
-        pos = np.arange(len(mm.RIGIDECES)) + (k - 1) * ancho
+        pos = np.arange(len(mm.RIGIDECES)) + (k - 1.5) * ancho
         b.bar(pos, np.nan_to_num(valores), ancho, color=col, label=nombre)
         for p_, v in zip(pos, valores):
-            b.text(p_, (0 if np.isnan(v) else v) + 0.2, "no\nestable" if np.isnan(v) else f"{v:+.1f}°",
-                   ha="center", va="bottom", fontsize=8, color=TINTA)
-        print(f"  {nombre:<24}" + "  ".join(f"{etiquetas[r]}: " + ("no estable" if np.isnan(v) else f"{v:+.1f}°")
+            b.text(p_, (0 if np.isnan(v) else v) + 0.2, "inestable" if np.isnan(v) else f"{v:+.1f}°",
+                   ha="center", va="bottom", fontsize=8, color=TINTA, rotation=90 if np.isnan(v) else 0)
+        print(f"  {nombre:<40}" + "  ".join(f"{etiquetas[r]}: " + ("no estable" if np.isnan(v) else f"{v:+.1f}°")
                                              for r, v in zip(mm.RIGIDECES, valores)))
     b.axhline(m6.MEJORA_EXTENSION, color=TINTA, ls="--", lw=1, label=f"medido por Lerner con su exo (+{m6.MEJORA_EXTENSION:.0f}°)")
     b.set_xticks(np.arange(len(mm.RIGIDECES)), [f"{etiquetas[r]}\n(reflejo x{r})" for r in mm.RIGIDECES])
