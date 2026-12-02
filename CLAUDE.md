@@ -90,7 +90,19 @@ Layout that matters:
       - `fig3_sensores`: 500 Hz state machine on simulated sensors (FSR with noise, 14-bit encoder, encoder velocity) with 20 ms latency; it reports detection timing errors.
   - Kinematics are identical to the pre-fix model (1e-16 m), but compile-time constants computed at `qpos0` (`dof_invweight0`, `actuator_acc0`, `tendon_length0`) changed, so contact-heavy dynamics differ slightly from the old file.
 - `notebooks/assets/myolegs*.xml` — copies of the leg model XMLs (they reference meshes via `meshdir=".."`, so they don't load standalone). `notebooks/rango_pierna.ipynb` is currently empty.
-- `docs/`, `firmware/`, `software/src`, `software/tests` — empty placeholders.
+- Physical prototype validation (course bonus): `scripts/validacion_prototipo.py`.
+  - The prototype is a 3-segment leg at λ ≈ 0.362 of the 6y model (10 cm thigh and shank), with MG995 servos at hip and knee and an SG5010 at the ankle. Measured masses/CM/I_CM are in `SEGMENTOS`.
+  - It builds an MjSpec model of the prototype, hanging from a fixed hip. Convention: hip/knee flexion and ankle dorsiflexion are positive.
+  - Servo model: 50 Hz command hold, proportional band `BANDA_P`, and torque τ_stall·(u − ω/ω0). The back-EMF term goes in `dof_damping`. `ARMADURA` (J·N²) is an estimate, to be fitted with the step test.
+  - It runs three tests: bathroom-scale gravity torque, knee step with ballast, and the sano / crouch / crouch_exo_mejora gaits in the air, Froude-scaled and slowed by one common `lento`.
+  - Reported torque and current are 20 ms moving averages; the raw values are in `torque_crudo`.
+  - `scripts/video_a_angulos.py` turns 4 video markers (hip, knee, ankle, toe; Tracker export, y up; accepts Spanish-Excel `;` CSVs) into `t_s,cadera,rodilla,tobillo`. `--t0` is the LED frame and `--cero` the "z"-pose window used to remove marker offsets.
+  - ESP32 pins: servos on GPIO 18/19/23 (21/22 left free for the INA219's I2C). The sketch takes line commands over serial: `p/c/s/a/z/?` for calibration.
+  - The prototype's SG5010 ankle servo is dead. Run with `--voltaje 4.8 --tobillo-fijo`: the servos are USB-powered (no external supply, no capacitor), and the ankle is held at 0° in the gaits and in `trayectorias.h`.
+  - It writes `firmware/marcha_prototipo/trayectorias.h` (GENERATED; don't edit) for `marcha_prototipo.ino` (ESP32Servo or Servo).
+  - In the air, crouch and crouch_exo_mejora load the servos almost identically, because there is no ground reaction. The test validates the method (inertia, gravity, servo), not the stance loading.
+  - The prototype's segment masses are 0.6–2.5× the λ³-scaled child, so its torques don't map to the child by λ⁴.
+- `docs/`, `software/src`, `software/tests` — empty placeholders.
 
 ## Setup and commands
 

@@ -110,6 +110,19 @@ python scripts/dinamica_inversa_6y.py        # tabla + gráficas en resultados/
 python scripts/dinamica_inversa_6y.py --ver crouch_exo   # ver la marcha con la fuerza del suelo y los torques de rodilla
 ```
 
+### Validación con el prototipo físico (bono)
+
+El prototipo es una pierna 1:2,8 (muslo y pierna de 10 cm) con servos MG995 en la cadera y la rodilla y un SG5010 en el tobillo. `validacion_prototipo.py` arma el modelo MuJoCo del prototipo con sus masas, centros de masa e inercias medidos, y un modelo del servo hecho con su hoja de datos. Con eso predice tres ensayos: la lectura de una báscula (masas y centros de masa), el escalón de rodilla con lastre, y las tres marchas en el aire (sano, crouch y crouch con exo). En cada una calcula el seguimiento, la latencia, el torque y la corriente. Además genera `firmware/marcha_prototipo/trayectorias.h` para el sketch.
+
+```bash
+python scripts/validacion_prototipo.py                     # tabla + resultados/validacion_prototipo_*.png + trayectorias.h
+python scripts/validacion_prototipo.py --ver crouch        # ver el prototipo simulado
+python scripts/video_a_angulos.py marcas_sano.csv data/prototipo/sano.csv --t0 3.47 --cero 0.5,1.5   # marcas de Tracker -> ángulos
+python scripts/validacion_prototipo.py --medido sano=data/prototipo/sano.csv   # comparar con lo medido
+```
+
+El sketch `firmware/marcha_prototipo/marcha_prototipo.ino` corre en un ESP32 (instala la librería **ESP32Servo** desde el gestor de librerías del IDE de Arduino) o en un Arduino (librería `Servo`, que ya viene incluida). Antes de usarlo, calibra `CENTRO_US` y `SIGNO` al inicio del archivo.
+
 ### Modelos OpenSim de 6 años
 
 En `data/opensim_6y/` están las versiones de marcha (pelvis, dos piernas y torso unido, 68 músculos) de los modelos pediátricos de 6 años de Schmid et al. (SimTK, spine-children): `Male_06years_marcha.osim` (22,2 kg, el que corresponde a P4) y `Female_06years_marcha.osim` (21,5 kg). Se generan con `scripts/modelo_6y_marcha.py` a partir del `.osim` original de SimTK (los comandos están al inicio del script). Ese script necesita además el paquete `opensim` de Python. La carpeta `Geometry/` tiene que quedar junto a los `.osim`. Los `.osim` ya están generados, así que para verlos no hace falta correrlo.
