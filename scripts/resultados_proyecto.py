@@ -36,6 +36,13 @@ temprana y sube a 0,05 N·m/kg en la oscilación tardía.
      con músculos (marcha_musculos_6y.py): la misma orden muscular con el exo
      apagado y encendido con cada perfil, para tres niveles de control del niño.
 
+  5. TEORÍA VS SIMULACIÓN (fig5_teoria_vs_simulacion.png): ¿logra el exo lo
+     que debería? Perfil correctivo en lazo cerrado:
+       a) torque teórico (perfil ideal) frente al que entrega el motor;
+       b) rodilla simulada frente al objetivo (niño sano) y a lo esperado
+          según Lerner (+12°), con cuánto de la distancia al sano cierra cada uno;
+       c) extensión: modelo de resorte (Δθ = τ/K) vs simulación vs Lerner.
+
 Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
 
   python scripts/resultados_proyecto.py
@@ -359,6 +366,120 @@ def figura_postura():
     fig.savefig(RESULTADOS / "fig4_postura.png", dpi=160)
 
 
+# ----------------------------------------------------------------------------
+# Figura 5: lo que logra el exo frente a lo que debería lograr en teoría
+# ----------------------------------------------------------------------------
+
+MEDIO = (15, 50)          # % del ciclo: mitad del apoyo, la misma ventana de marcha_musculos_6y.resumen
+
+
+def media_medio(pct, y):
+    m = (pct > MEDIO[0]) & (pct < MEDIO[1])
+    return float(np.mean(y[m]))
+
+
+def figura_teoria(D):
+    """Tres comparaciones teoría vs simulación (perfil correctivo, lazo cerrado):
+      a) TORQUE: el perfil teórico (calculado de la demanda por dinámica
+         inversa) frente al que el motor entrega en la simulación con sensores;
+      b) POSTURA: la rodilla simulada con exo frente al objetivo (niño sano) y
+         a lo que se esperaría según lo medido por Lerner (+12° en el apoyo);
+      c) EXTENSIÓN a mitad del apoyo: modelo teórico de resorte (Δθ = τ/K, con
+         K la rigidez del control de la rodilla) frente a la simulación y a
+         Lerner. El resorte ignora la rigidez de los músculos y el acople con
+         cadera y tobillo: es una estimación de primer orden."""
+    import marcha_musculos_6y as mm
+    M = D["M"]
+    rigs = mm.RIGIDECES[1:]                       # intermedio y rígido (el blando no es confiable)
+    res = {}
+    for rig in rigs:
+        res[(rig, "apagado")] = mm.correr(False, rig)
+        res[(rig, "LC")] = mm.correr(True, rig, "exo correctivo", control="sensores")
+    rig = mm.RIGIDECES[1]
+    base, lc = res[(rig, "apagado")], res[(rig, "LC")]
+    x = np.arange(101)
+
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(18, 5.2), gridspec_kw=dict(width_ratios=[1, 1.1, 0.9]))
+
+    # a) torque teórico vs entregado
+    apoyo(a, D["despegue"])
+    a.plot(D["apagado"]["pct"], D["apagado"]["neto"] / M, color=SUAVE, lw=1.2, ls=":",
+           label="demanda de la rodilla (dinámica inversa)")
+    a.plot(D["corr"]["pct"], D["corr"]["exo"] / M, color=TINTA, lw=2, ls="--", label="TEORÍA: perfil correctivo ideal")
+    entregado = mm.por_ciclo(lc, "exo") / M
+    a.plot(x, entregado, color=C_CORR, lw=2.6, label="SIMULACIÓN: torque entregado\n(lazo cerrado con sensores)")
+    teo_101 = a_101(D["corr"]["pct"], D["corr"]["exo"] / M)
+    rms = np.sqrt(np.mean((entregado - teo_101) ** 2))
+    a.text(0.98, 0.04, f"diferencia RMS {rms:.3f} N·m/kg\n(latencia, detección de fase)", transform=a.transAxes,
+           ha="right", fontsize=8.5, color=SUAVE)
+    estilo(a, "a) Torque del exo: teoría vs entregado", "Ciclo de marcha (%)", "N·m/kg, + = extensor")
+    a.legend(frameon=False, fontsize=8, loc="upper right")
+
+    # b) postura: objetivo, esperado y simulado
+    apoyo(b, D["despegue"])
+    sano = a_101(D["senden"]["pct"], D["senden"]["rodilla_r"])
+    medido = mm.por_ciclo(base, "rod_ref")
+    campana = np.where(x < D["despegue"], np.sin(np.pi * x / D["despegue"]) ** 2, 0.0)
+    esperado = medido - m6.MEJORA_EXTENSION * campana
+    b.plot(x, sano, color=C_SANO, lw=2.2, label="OBJETIVO: niño sano (Senden)")
+    b.plot(x, medido, color=SUAVE, lw=1.4, ls=":", label=f"{m6.NINO_CROUCH} medido (sin exo)")
+    b.plot(x, mm.por_ciclo(base, "rod"), color=C_SIN, lw=2, label=f"{m6.NINO_CROUCH} simulado, exo apagado")
+    b.plot(x, esperado, color=C_LERNER, lw=2, ls="--", label=f"ESPERADO según Lerner (+{m6.MEJORA_EXTENSION:.0f}°)")
+    b.plot(x, mm.por_ciclo(lc, "rod"), color=C_CORR, lw=2.6, label="SIMULADO con exo (lazo cerrado)")
+    # cuánto de la distancia al niño sano cierra cada uno, a mitad del apoyo
+    brecha = media_medio(x, medido) - media_medio(x, sano)
+    ganancia_sim = media_medio(x, mm.por_ciclo(base, "rod")) - media_medio(x, mm.por_ciclo(lc, "rod"))
+    ganancia_ler = media_medio(x, medido) - media_medio(x, esperado)
+    b.text(0.02, 0.04, f"distancia al niño sano a mitad del apoyo: {brecha:.0f}°\n"
+           f"el exo simulado cierra {ganancia_sim:.1f}° ({ganancia_sim / brecha:.0%}); "
+           f"Lerner, {ganancia_ler:.1f}° ({ganancia_ler / brecha:.0%})",
+           transform=b.transAxes, fontsize=8.5, color=TINTA, va="bottom")
+    estilo(b, f"b) Rodilla: simulado vs esperado vs objetivo (reflejo x{rig})", "Ciclo de marcha (%)",
+           "Flexión de rodilla (°)")
+    b.legend(frameon=False, fontsize=8, loc="upper left")
+
+    # c) extensión a mitad del apoyo: resorte vs simulación vs Lerner
+    k_rod = mm.REFLEJO["knee_angle"][0]
+    filas = []
+    for rig in rigs:
+        ap, e = res[(rig, "apagado")], res[(rig, "LC")]
+        tau = media_medio(e["pct"], e["exo"])
+        teoria = np.degrees(tau / (k_rod * rig))
+        sim = mm.resumen(ap)["rod_medio"] - mm.resumen(e)["rod_medio"]
+        filas.append((rig, tau, k_rod * rig, teoria, sim))
+    # Lerner: +12° de pico; con la misma métrica (media a mitad del apoyo) es menos
+    lerner_medio = media_medio(x, m6.MEJORA_EXTENSION * campana)
+    ancho = 0.27
+    pos = np.arange(len(rigs))
+    for k, (nombre, valores, col) in enumerate((
+            ("TEORÍA: resorte, Δθ = τ / K", [f[3] for f in filas], TINTA),
+            ("SIMULACIÓN (músculos + lazo cerrado)", [f[4] for f in filas], C_CORR),
+            (f"Lerner, medido en niños (+{m6.MEJORA_EXTENSION:.0f}° de pico)", [lerner_medio] * len(rigs),
+             C_LERNER))):
+        p_ = pos + (k - 1) * ancho
+        c.bar(p_, valores, ancho, color=col, label=nombre, alpha=0.85 if k == 2 else 1)
+        for xx, v in zip(p_, valores):
+            c.text(xx, v + 0.2, f"+{v:.1f}°", ha="center", va="bottom", fontsize=8.5, color=TINTA)
+    c.set_xticks(pos, [f"{'intermedio' if r == mm.RIGIDECES[1] else 'rígido'} (x{r})\n"
+                       f"τ = {t:.1f} N·m, K = {kk:.0f} N·m/rad" for r, t, kk, _, _ in filas])
+    estilo(c, "c) Extensión media a mitad del apoyo (15–50 %)", "", "Extensión de rodilla (°), + = más recta")
+    c.legend(frameon=False, fontsize=8, loc="upper right")
+    c.set_ylim(0, m6.MEJORA_EXTENSION * 1.35)
+
+    fig.suptitle("Teoría vs simulación: lo que el exo correctivo logra frente a lo que debería lograr "
+                 f"({m6.NINO_CROUCH}, cuádriceps débil)", color=TINTA, fontsize=13, x=0.01, ha="left")
+    fig.tight_layout()
+    fig.savefig(RESULTADOS / "fig5_teoria_vs_simulacion.png", dpi=160)
+
+    print("\nTEORÍA VS SIMULACIÓN (perfil correctivo, lazo cerrado)")
+    print(f"  torque entregado vs perfil teórico: diferencia RMS {rms:.3f} N·m/kg")
+    print(f"  distancia al niño sano a mitad del apoyo {brecha:.1f}°: simulación cierra {ganancia_sim:.1f}° "
+          f"({ganancia_sim / brecha:.0%}), Lerner {ganancia_ler:.1f}° ({ganancia_ler / brecha:.0%})")
+    for r, t, kk, teo, sim in filas:
+        print(f"  reflejo x{r}: τ medio {t:.2f} N·m, K {kk:.0f} N·m/rad -> resorte +{teo:.1f}°, simulación +{sim:.1f}°, "
+              f"Lerner +{lerner_medio:.1f}° (media 15–50 %; +{m6.MEJORA_EXTENSION:.0f}° de pico)")
+
+
 def main():
     RESULTADOS.mkdir(exist_ok=True)
     D = datos()
@@ -366,8 +487,9 @@ def main():
     figura_solucion(D)
     figura_sensores(D)
     figura_postura()
+    figura_teoria(D)
     print(f"\nFiguras guardadas en {RESULTADOS}: fig1_problema.png, fig2_solucion.png, fig3_sensores.png, "
-          "fig4_postura.png")
+          "fig4_postura.png, fig5_teoria_vs_simulacion.png")
     plt.show()
 
 

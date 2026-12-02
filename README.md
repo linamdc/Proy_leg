@@ -90,7 +90,8 @@ spec = spec_nino("pc", "severo")              # MjSpec editable, para agregarle 
 ```bash
 python scripts/comparar_marcha.py            # visor: niño sano | marcha agachada (C8) | agachada con exo, lado a lado
 python scripts/comparar_marcha.py --gif      # lo mismo como resultados/comparacion_marcha.gif
-python scripts/resultados_proyecto.py        # fig1_problema, fig2_solucion, fig3_sensores en resultados/
+python scripts/resultados_proyecto.py        # fig1_problema … fig5_teoria_vs_simulacion en resultados/
+python scripts/figura_exo_sensores.py        # fig_exo_sensores: el exo y dónde va cada sensor
 ```
 
 ### Simulación con músculos
