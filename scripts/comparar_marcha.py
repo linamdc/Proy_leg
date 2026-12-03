@@ -1,34 +1,16 @@
-"""
-Tres marchas lado a lado en una sola escena de MuJoCo, para mostrar la
-diferencia: niño sano, marcha agachada y marcha agachada con el exoesqueleto.
+"""Tres niños caminando lado a lado en MuJoCo (vista lateral, como en cinta).
 
-  - Niño sano: Senden et al. (3 a 6 años, lenta).
-  - Marcha agachada: niño C8 de Steele et al. 2010 (parálisis cerebral, todo de
-    una misma zancada). Con --agachada pc se usa en cambio la rodilla de P4
-    (Lerner 2017) con cadera y tobillo de Senden.
-  - Agachada con exo: el exoesqueleto de exo.py en las dos piernas, con la
-    postura que se espera con el exo según lo MEDIDO por Lerner et al. 2017
-    (+12° de extensión de rodilla en el apoyo; ver MEJORA_EXTENSION en
-    marcha_6y.py). La simulación no predice ese cambio: la cinemática está
-    impuesta. Con --sin-mejora el niño con exo camina igual que sin exo (sirve
-    para ver solo el dispositivo y el torque del motor).
+  --musculos   sano (medido) | C8 simulado sin exo | C8 simulado con exo
+  --teoria     sano (objetivo) | C8 esperado según Lerner (+12°) | C8 simulado con exo
+  sin opción   sano | C8 medido | C8 con +12° impuesto a mano. Es la primera
+               versión, de antes de tener la simulación con músculos.
 
-Los tres caminan en el lugar, como en una cinta, uno al lado del otro, vistos
-de costado. En la terminal y en pantalla se ve el ángulo de rodilla de cada uno
-y el torque del exo.
+    python scripts/comparar_marcha.py --musculos --lento 2
+    python scripts/comparar_marcha.py --teoria --lento 2
+    python scripts/comparar_marcha.py --musculos --gif     # resultados/comparacion_musculos.gif
+    python scripts/comparar_marcha.py --teoria --gif       # resultados/comparacion_teoria.gif
 
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/comparar_marcha.py                     # visor
-  python scripts/comparar_marcha.py --lento 3           # en cámara lenta
-  python scripts/comparar_marcha.py --agachada pc       # con P4 en vez de C8
-  python scripts/comparar_marcha.py --sin-mejora        # el niño con exo con la misma marcha que sin exo
-  python scripts/comparar_marcha.py --gif               # guarda resultados/comparacion_marcha.gif
-  python scripts/comparar_marcha.py --musculos          # sano | con PC simulado sin exo | con PC simulado con exo
-  python scripts/comparar_marcha.py --musculos --gif    # guarda resultados/comparacion_musculos.gif
-  python scripts/comparar_marcha.py --musculos --reflejo 1.25 --perfil "exo propuesto"
-  python scripts/comparar_marcha.py --teoria --lento 2  # sano (objetivo) | esperado según Lerner | simulado con exo
-  python scripts/comparar_marcha.py --teoria --gif      # guarda resultados/comparacion_teoria.gif
+En el visor, Tab y Shift+Tab esconden los paneles.
 """
 
 import argparse

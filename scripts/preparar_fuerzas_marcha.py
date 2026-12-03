@@ -1,24 +1,10 @@
-"""
-Fuerzas del suelo y momentos de rodilla medidos, para la dinámica inversa.
+"""Fuerzas del suelo y momentos de rodilla medidos, para validar la dinámica
+inversa:
+  - Senden (3-6 años, lenta): fuerza vertical y horizontal de cada pie (en pesos
+    corporales) y momento de rodilla derecha -> senden_3a6_lenta_fuerzas.csv
+  - Lerner 2017, P4: momento de rodilla sin exo -> lerner_P4_momento.csv
 
-Fuentes:
-  - Senden et al., 3 a 6 años, velocidad lenta (07_AgeGroups_slow.xlsx del
-    archivo de OSF 3xqew), media cada 1 % del ciclo de cada pierna:
-    fuerza vertical y horizontal (anteroposterior) del suelo, en pesos
-    corporales, y momento de flexo-extensión de rodilla derecha (N·m/kg,
-    + = extensor). Cada pierna en su propio ciclo (0 % = su contacto inicial).
-  - Lerner et al. 2017, P4 (datos_lerner2017_P4.xlsx, digitalizado por el
-    equipo): momento de rodilla sin exoesqueleto (N·m/kg, + = extensor). Los
-    huecos (0–5 % y 99–100 %) se completan interpolando a través del final
-    del ciclo.
-
-Salida (data/marcha/):
-  senden_3a6_lenta_fuerzas.csv   pct, fvert_r, fhor_r, fvert_l, fhor_l (pesos corporales),
-                                 momento_rodilla_r (N·m/kg)
-  lerner_P4_momento.csv          pct, momento_rodilla (N·m/kg)
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-  python scripts/preparar_fuerzas_marcha.py
+    python scripts/preparar_fuerzas_marcha.py
 """
 
 import argparse

@@ -1,9 +1,8 @@
-"""
-Convierte el modelo OpenSim del niño de 6 años (marcha, dos piernas) a MuJoCo
-con MyoConverter (los tres pasos y el reporte PDF de validación).
+"""Convierte el modelo OpenSim del niño de 6 años a MuJoCo con MyoConverter
+(los tres pasos y el PDF de validación). Hay que correrlo en el entorno donde
+está instalado MyoConverter.
 
-Uso (en el entorno de MyoConverter):
-  python convertir_6y_mujoco.py MODELO.osim CARPETA_GEOMETRIA CARPETA_SALIDA
+    python convertir_6y_mujoco.py MODELO.osim CARPETA_GEOMETRIA CARPETA_SALIDA
 """
 import sys
 from myoconverter.O2MPipeline import O2MPipeline

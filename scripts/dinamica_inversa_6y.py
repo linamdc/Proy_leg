@@ -1,46 +1,17 @@
-"""
-Dinámica inversa de la marcha del niño de 6 años: torque y potencia biológicos
-de la rodilla con y sin exoesqueleto (el método de Lerner et al. 2017).
+"""Dinámica inversa de la marcha en el modelo de 6 años: momento neto de rodilla,
+momento biológico (neto - exo, como en Lerner 2017) y potencia.
 
-  1. Cinemática: la marcha de marcha_6y.py (un ciclo), suavizada con una serie
-     de Fourier para derivar velocidades y aceleraciones sin ruido.
-  2. Fuerzas del suelo: las medidas por Senden (3 a 6 años, lenta) en cada pie,
-     escaladas por el peso del modelo (con el exo, si lo lleva). Se aplican en
-     el centro de presión, que avanza en línea recta del talón a la punta del
-     pie durante el apoyo (SUPUESTO: Senden no da el centro de presión).
-     En los casos de PC se ajustan al apoyo de P4 (67 %) igual que la cadera y
-     el tobillo, y se usan con su forma de niño sano (SUPUESTO: no hay fuerzas
-     del suelo de P4).
-  3. mj_inverse da el torque NETO que necesita cada articulación. El de la
-     rodilla suma, por trabajo virtual, las traslaciones acopladas de la tibia.
-  4. Torque BIOLÓGICO = neto - torque del exoesqueleto (perfil de Lerner).
+La cinemática es el ciclo de marcha_6y.py, suavizado con Fourier (12 armónicos)
+para poder derivarlo. La fuerza del suelo se aplica en el centro de presión y
+mj_inverse da el torque de cada coordenada; el de la rodilla suma las
+traslaciones de la tibia por trabajo virtual.
 
-Corridas (pierna derecha):
-  sano             cinemática y fuerzas de Senden.
-  pc               rodilla de P4, sin dispositivo.
-  pc_exo_apagado   con la masa del exo (1,0 kg por pierna), sin torque: el costo
-                   de llevar el dispositivo.
-  pc_exo           con el exo encendido: biológico = neto - exo.
-  crouch           niño C8 de Steele 2010 (marcha agachada leve): cinemática,
-                   fuerza del suelo y centro de presión MEDIDOS del mismo niño
-                   (Marcha.fuerza_suelo de marcha_6y.py), sin supuestos de mezcla.
-  crouch_exo_apagado, crouch_exo   lo mismo con el exo (perfil de Lerner por kg,
-                   escalado a la masa del niño del modelo).
+  crouch*        cinemática, fuerzas y centro de presión medidos de C8
+  sano, pc*      fuerzas de Senden; el centro de presión va del talón a la punta (supuesto)
+  *_exo_apagado  con la masa del exo pero sin torque
 
-Validación: el momento neto del sano se compara con el medido por Senden, y el
-de P4 sin dispositivo con el medido por Lerner. Los residuales de la pelvis
-(fuerza que faltaría para que fuerzas y movimiento cuadren) miden cuánto
-encajan la cinemática y las fuerzas, que vienen de niños distintos.
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/dinamica_inversa_6y.py                         # tabla + gráficas
-  python scripts/dinamica_inversa_6y.py --ver crouch_exo        # ver la marcha con los torques
-  python scripts/dinamica_inversa_6y.py --ver crouch --lento 3  #   (sano, pc, pc_exo_apagado, pc_exo,
-  python scripts/dinamica_inversa_6y.py --ver pc_exo            #    crouch, crouch_exo_apagado, crouch_exo)
-
-La gráfica se guarda en resultados/dinamica_inversa_6y.png.
-Datos: data/marcha/ (preparar_fuerzas_marcha.py, preparar_datos_marcha_6y.py).
+    python scripts/dinamica_inversa_6y.py                      # tabla + gráficas
+    python scripts/dinamica_inversa_6y.py --ver crouch_exo     # visor con fuerzas y torques
 """
 
 from pathlib import Path

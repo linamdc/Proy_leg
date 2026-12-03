@@ -1,21 +1,10 @@
-"""
-Mueve la pierna del niño en el visor de MuJoCo.
+"""VERSIÓN ANTERIOR (etapa 1). Primera prueba del exo en la pierna MyoLeg: el niño
+sentado (cadera a 90°) con la rodilla colgando; cada pocos segundos se prende y
+apaga el motor (o el cuádriceps, en los casos sin exo) para ver cuánto extiende
+la rodilla.
 
-Sentado: la cadera se sostiene a 90° de flexión (sin aducción ni rotación) y
-la rodilla cuelga. Cada PERIODO / 2
-segundos la asistencia se prende y se apaga:
-  - con exoesqueleto (casos _exo): el motor da TORQUE_EXO de extensión;
-  - sin exoesqueleto: se activa el cuádriceps al nivel ACTIVACION_CUADRICEPS.
-Así se ve cómo extiende la rodilla cada caso y cómo cae al soltarla.
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/old_mover_pierna.py --caso pc_moderado_exo
-  python scripts/old_mover_pierna.py --caso pc_severo_exo
-  python scripts/old_mover_pierna.py --caso pc_moderado          # sin exo: activa el cuádriceps
-  python scripts/old_mover_pierna.py --caso sano
-
-Casos: sano, pc_sin_acortamiento, pc_moderado, pc_severo, y los de PC con _exo.
+    python scripts/old_mover_pierna.py --caso pc_moderado_exo
+    python scripts/old_mover_pierna.py --caso pc_moderado
 """
 
 import argparse

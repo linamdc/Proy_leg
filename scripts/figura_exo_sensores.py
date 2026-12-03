@@ -1,18 +1,8 @@
-"""
-Figura del exoesqueleto y de dónde van sus sensores, renderizada con MuJoCo
-sobre el modelo del niño de 6 años (el mismo de las simulaciones).
+"""Figura del exo y de dónde va cada sensor, renderizada en MuJoCo sobre el modelo
+de 6 años: vista lateral, vista frontal y la plantilla con los FSR. Los
+sensores se dibujan un poco más grandes para que se vean.
 
-  a) vista lateral de la pierna derecha: piezas del exo y sensores;
-  b) vista frontal en 3/4: las dos piernas;
-  c) planta del pie derecho vista desde abajo: los 4 FSR de la plantilla.
-
-Los sensores se dibujan más grandes y con colores propios para que se vean
-(solo en la imagen; el modelo no cambia). El encoder va DENTRO del motor, en
-su eje: se señala el centro del motor.
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-  python scripts/figura_exo_sensores.py
-Sale resultados/fig_exo_sensores.png
+    python scripts/figura_exo_sensores.py      # resultados/fig_exo_sensores.png
 """
 
 from pathlib import Path

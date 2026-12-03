@@ -1,35 +1,16 @@
-"""
-Controlador del exoesqueleto de rodilla: máquina de estados en tiempo real.
+"""Controlador del exo: máquina de estados de una rodilla a 500 Hz.
 
-Es el mismo controlador en todos los scripts:
-  - resultados_proyecto.py (fig3_sensores): lee la marcha MEDIDA de C8, en
-    lazo abierto (su torque no cambia esa marcha);
-  - marcha_musculos_6y.py (control="sensores"): lee los sensores del propio
-    modelo de MuJoCo (FSR de la plantilla y encoder del motor) y su torque
-    mueve ese modelo, en LAZO CERRADO.
+  APOYO          la suma de los FSR pasa del 10 % del peso
+  OSC_TEMPRANA   baja del 5 % (y ya pasaron 150 ms desde el contacto: antirrebote)
+  OSC_TARDIA     el encoder ve la rodilla extendiéndose a más de 150 °/s
 
-Es causal: en cada muestra solo usa lo medido hasta ese instante, como lo
-haría el microcontrolador del dispositivo.
+En el apoyo manda el perfil según cuánto lleva del apoyo (tiempo desde el
+contacto / duración estimada, que se ajusta en cada paso). En la oscilación
+temprana no da torque y en la tardía sube en rampa. Satura a ±6 N·m, no empuja
+si la rodilla está a menos de 5° y tiene 20 ms de latencia.
 
-Niveles del control (jerárquico):
-  - alto, estimación de fase (lazo cerrado por eventos):
-      OSC_TARDIA / OSC_TEMPRANA -> APOYO   cuando la suma de los FSR pasa de UMBRAL_APOYO[0]
-      APOYO -> OSC_TEMPRANA                cuando baja de UMBRAL_APOYO[1] (histéresis), y no
-                                           antes de APOYO_MINIMO (antirrebote)
-      OSC_TEMPRANA -> OSC_TARDIA           cuando la rodilla se extiende a más de UMBRAL_EXTENSION
-  - medio, ley de asistencia: torque según el estado y el avance dentro del
-    apoyo (tiempo desde el contacto / duración estimada del apoyo, que se
-    adapta en cada paso):
-      APOYO         perfil (p. ej. musculos_6y.perfil_correctivo) según ese avance
-      OSC_TEMPRANA  0 (el exo deja doblar la rodilla)
-      OSC_TARDIA    rampa hasta nivel_final
-  - bajo, el driver del motor: torque por corriente (no se modela; el
-    actuador de MuJoCo da el torque mandado). Saturación a ±TORQUE_MAX_EXO, y
-    sin torque extensor por debajo de FLEXION_MINIMA (seguridad).
-
-Modelo de los sensores: ruido gaussiano en los FSR, cuantización del encoder,
-velocidad = diferencia del encoder en una ventana de VENTANA_VELOCIDAD, y
-LATENCIA del evento al cambio de torque.
+Lo usan resultados_proyecto.py (fig3, sobre la marcha medida de C8) y
+marcha_musculos_6y.py (lazo cerrado con los sensores del modelo).
 """
 
 from collections import deque

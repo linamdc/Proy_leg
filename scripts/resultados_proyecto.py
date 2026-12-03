@@ -1,51 +1,16 @@
-"""
-Resultados del proyecto en cuatro figuras (resultados/), una por pregunta.
-El perfil que se recomienda es el CORRECTIVO (musculos_6y.perfil_correctivo):
-sigue la demanda de la rodilla al comienzo del apoyo, nunca baja de 0,15 N·m/kg
-en el resto del apoyo (para extender la rodilla), es cero en la oscilación
-temprana y sube a 0,05 N·m/kg en la oscilación tardía.
+"""Figuras del informe (en resultados/). El perfil recomendado es el correctivo
+(musculos_6y.perfil_correctivo).
 
-  1. EL PROBLEMA (fig1_problema.png): ¿en qué se diferencia la rodilla de un
-     niño con marcha agachada de la de un niño sano?
-       a) ángulo de rodilla en el ciclo: sano (Senden), P4 (Lerner) y C8 (Steele);
-       b) momento neto de rodilla: sano y P4 medidos, C8 por dinámica inversa.
+  fig1_problema              rodilla y momento: sano, P4 y C8
+  fig2_solucion              torque del exo, torque y potencia biológicos de C8 con cada perfil
+  fig3_sensores              FSR, encoder y máquina de estados sobre la marcha medida de C8
+  fig4_postura               simulación con músculos: cuánto extiende la rodilla cada perfil
+  fig5_teoria_vs_simulacion  lo que logra el exo frente a lo esperado (perfil
+                             teórico, niño sano, Lerner y un modelo de resorte)
 
-  2. EL ESFUERZO (fig2_solucion.png): ¿cuánto le quita el exoesqueleto a la
-     rodilla de C8 con cada perfil de torque (con la misma marcha)?
-       a) torque del exo: perfil de Lerner (casi constante en el apoyo), el que
-          sigue la demanda (50 % del momento extensor) y el CORRECTIVO, sobre
-          el momento neto;
-       b) torque biológico de rodilla (neto - exo) sin exo y con cada perfil;
-       c) potencia biológica de rodilla.
-     Con la masa del exo incluida (1,0 kg por pierna).
+    python scripts/resultados_proyecto.py
 
-  3. LOS SENSORES Y EL CONTROL (fig3_sensores.png): ¿detectan los sensores del
-     dispositivo las fases a tiempo para aplicar ese perfil? Tres zancadas de
-     C8 simuladas a 500 Hz:
-       a) FSR de la plantilla (bajo la planta: talón, antepié y dedos; aquí su
-          suma, que es la fuerza vertical medida de C8), con ruido, y el umbral
-          de apoyo;
-       b) encoder de la rodilla (14 bits, dentro del motor AK60-6): ángulo;
-       c) velocidad de la rodilla derivada del encoder, con el umbral que
-          detecta la oscilación tardía;
-       d) fase detectada por la máquina de estados frente a la real, y el
-          torque que manda el controlador (perfil correctivo, con 20 ms de
-          latencia) frente al perfil ideal.
-
-  4. LA CORRECCIÓN (fig4_postura.png): ¿extiende el exo la rodilla? Simulación
-     con músculos (marcha_musculos_6y.py): la misma orden muscular con el exo
-     apagado y encendido con cada perfil, para tres niveles de control del niño.
-
-  5. TEORÍA VS SIMULACIÓN (fig5_teoria_vs_simulacion.png): ¿logra el exo lo
-     que debería? Perfil correctivo en lazo cerrado:
-       a) torque teórico (perfil ideal) frente al que entrega el motor;
-       b) rodilla simulada frente al objetivo (niño sano) y a lo esperado
-          según Lerner (+12°), con cuánto de la distancia al sano cierra cada uno;
-       c) extensión: modelo de resorte (Δθ = τ/K) vs simulación vs Lerner.
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/resultados_proyecto.py
+Tarda unos minutos porque corre las simulaciones con músculos.
 """
 
 from pathlib import Path

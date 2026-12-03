@@ -1,45 +1,16 @@
-"""
-Simulación DINÁMICA de la marcha del niño de 6 años con torques que siguen la
-marcha medida (opción 1: el exoesqueleto sí cambia las fuerzas del niño).
+"""VERSIÓN ANTERIOR (etapa 3). Primer intento de simulación dinámica en el modelo
+de 6 años: la pelvis va guiada por un arnés y un PD en cada articulación hace
+de torque del niño (sin músculos), con el perfil del exo de Lerner.
 
-ESTADO: la simulación es estable y sigue la marcha (error de rodilla ~1°), pero
-sus resultados del exoesqueleto NO son confiables todavía. Con la pelvis
-llevada por el arnés y el pie fijo en el suelo, cada pierna es una cadena
-cerrada sobrerrestringida: la ayuda del exo y la falta de fuerza de la rodilla
-se reparten entre cadera, tobillo, suelo y arnés como fuerzas internas, en vez
-de cambiar el torque o el ángulo de la rodilla. Medido (pc vs pc_exo, el exo
-aporta 0,16 N·m/kg en el apoyo): el torque biológico de rodilla baja entre 0,01
-y 0,29 N·m/kg según la rigidez del arnés y del PD; y con el extensor limitado
-a 0,69 N·m/kg la rodilla no se flexiona más (8,5° en sano y en débil).
+Se descartó: con la pelvis impuesta y el pie apoyado, cada pierna queda
+sobre-restringida y la ayuda del exo se reparte entre cadera, tobillo, suelo y
+arnés. La reducción de torque en la rodilla daba entre 0,01 y 0,29 N·m/kg según
+las ganancias, y la rodilla débil no se agachaba. Se cambió por dinámica
+inversa (dinamica_inversa_6y.py) y simulación con músculos
+(marcha_musculos_6y.py).
 
-  - Pelvis: un "arnés" la lleva por la trayectoria de marcha_6y.py. Es firme en
-    avance, lateral y rotaciones, y BLANDO en vertical: el peso lo cargan las
-    piernas por el contacto de los pies con el suelo (se reporta cuánto peso
-    toma el arnés, debería ser poco).
-  - Piernas y tronco: dinámica real (masa, inercia, contacto con el suelo).
-  - Niño: un controlador PD en cada articulación (lumbar, cadera, rodilla,
-    tobillo) sigue la marcha de referencia. Su torque es el TORQUE BIOLÓGICO.
-    Los músculos van sin fuerza: todo el torque del niño pasa por el PD (en la
-    opción 2 lo reemplazarán los músculos).
-  - Exoesqueleto (exo.py): en cada rodilla, el perfil de torque de Lerner según
-    la fase de esa pierna, saturado a ±6 N·m.
-
-Experimento 1, misma marcha de P4 con y sin exo: el niño pone menos torque
-cuando el exo ayuda. Corridas: sin dispositivo, exo apagado (solo su masa) y
-exo encendido.
-Experimento 2, niño débil: el torque extensor biológico de la rodilla se
-limita a la fuerza de P4 (FUERZA_EXTENSORA_P4) y la referencia es la marcha del
-niño sano. Si el límite no alcanza, la rodilla se queda más flexionada; con el
-exo, se extiende más.
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/old_dinamica_6y.py                        # los dos experimentos: tabla + gráficas
-  python scripts/old_dinamica_6y.py --ver pc_exo           # ver una corrida en el visor
-  python scripts/old_dinamica_6y.py --ver pc               #   (pc, pc_exo_apagado, pc_exo,
-  python scripts/old_dinamica_6y.py --ver debil_exo        #    sano, debil, debil_exo)
-
-Las gráficas se guardan en resultados/.
+    python scripts/old_dinamica_6y.py
+    python scripts/old_dinamica_6y.py --ver pc_exo
 """
 
 import argparse

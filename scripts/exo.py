@@ -1,26 +1,19 @@
-"""
-Exoesqueleto de rodilla (secciones 4 y 5 del documento), común a los modelos:
-  - pierna MyoLeg escalada al niño (old_exportar_pierna.py);
-  - niño de 6 años convertido de OpenSim, dos piernas (marcha_6y.py).
-
-agregar_exo() pone en un MjSpec las piezas rígidas (motor, barras, valvas,
-almohadilla, articulación del tobillo) y el actuador de torque de una pierna.
+"""Exoesqueleto de rodilla: piezas, masas, actuador y sensores. Lo usan el modelo
+de 6 años (marcha_6y.py) y la pierna MyoLeg de la primera etapa
+(old_exportar_pierna.py).
 """
 
 import mujoco
 import numpy as np
 
-# Actuador CubeMars AK60-6 V1.1 KV140 (hoja técnica en cubemars.com): 3 N·m
-# continuo, 9 N·m pico, reducción 6:1. Se satura por software a 6 N·m
-# (torque pico máximo del requerimiento).
+# Motor CubeMars AK60-6 V1.1 KV140: 3 N·m continuo, 9 N·m pico, reducción 6:1.
+# Se limita a 6 N·m, el pico del requerimiento.
 TORQUE_MAX_EXO = 6.0       # N·m
 MASA_MOTOR = 0.368         # kg (la tabla técnica dice 368 g; en otra parte de la página, 358 g)
 # Plano 2D: Ø79 mm y 39,5 mm de largo total (29 mm de cuerpo + cubo de salida).
 DIAMETRO_MOTOR = 0.079     # m
 ANCHO_MOTOR = 0.0395       # m
-# Inercia del rotor reflejada en la rodilla, J_rotor · N². Va como armature de
-# la rodilla, que representa justamente eso; el cuerpo del motor lleva solo su
-# masa.
+# Inercia del rotor vista desde la rodilla (J·N²): va en el armature de la rodilla.
 INERCIA_ROTOR = 2.435e-5   # kg·m² (243,5 g·cm²)
 REDUCCION = 6
 INERCIA_REFLEJADA = INERCIA_ROTOR * REDUCCION**2   # 8,77e-4 kg·m²
@@ -63,17 +56,13 @@ COLORES = {"exo_motor": [0.15, 0.15, 0.17, 1], "exo_aluminio": [0.72, 0.74, 0.78
 # ----------------------------------------------------------------------------
 # Apariencia (solo visual, sin masa)
 # ----------------------------------------------------------------------------
-# Las piezas con masa son formas simples (barras, cajas, cilindros) y quedan en
-# GRUPO_MASA, que el visor oculta por defecto. Lo que se ve son mallas curvas
-# sin masa: conchas que envuelven el muslo y la pierna, correas, barras planas
-# a los dos lados, carcasa del motor y bisagras. Así la masa y la inercia del
-# exo no cambian y se ve como un dispositivo real.
+# Las piezas con masa son formas simples y van en GRUPO_MASA (oculto en el
+# visor). Lo que se ve son mallas sin masa (conchas, correas, carcasa), así que
+# la apariencia no cambia la dinámica.
 VISUAL = True
 GRUPO_MASA = 3
-# Concha: cubre atrás y a los lados del segmento (ángulo centrado atrás), desde
-# y hasta estas fracciones del segmento medidas desde la rodilla. El radio va
-# de distal a proximal multiplicado por estos factores (el muslo es más ancho
-# arriba; la pierna, en la pantorrilla).
+# Conchas: tramo del segmento que cubren (fracción desde la rodilla), ángulo
+# que abrazan y radio cerca/lejos de la rodilla (el muslo es más ancho arriba).
 CONCHA = {"muslo": dict(desde=0.16, hasta=0.86, angulo=230, r_cerca=1.05, r_lejos=1.30),
           "pierna": dict(desde=0.14, hasta=0.80, angulo=220, r_cerca=1.12, r_lejos=0.82)}
 ESPESOR_CONCHA = 0.004     # m
@@ -82,15 +71,9 @@ CORREAS = (0.40, 0.72)     # fracciones del segmento con correa anterior
 ALTO_CORREA = 0.028        # m
 
 # ----------------------------------------------------------------------------
-# Sensores del dispositivo (sección 5 del documento). Todos van en el
-# dispositivo o sobre la piel, nunca dentro del cuerpo:
-#   - encoder de 14 bits del AK60-6: dentro del motor, coaxial con la rodilla;
-#     mide el giro de la pierna respecto al muslo (ángulo y velocidad);
-#   - IMU (acelerómetro + giroscopio): en la cara externa de cada concha,
-#     anterolateral, a POSICION_IMU del segmento;
-#   - FSR de la plantilla: bajo la planta del pie, uno en cada punto de apoyo
-#     (talón, antepié y dedos), si se pasan los puntos de la planta;
-#   - torque del motor: lo estima el driver por la corriente (exo_torque).
+# Sensores (todos en el dispositivo o sobre la piel): encoder de 14 bits dentro
+# del motor, una IMU en la cara anterolateral de cada concha, FSR en la plantilla
+# y el torque del motor, que el driver estima por la corriente.
 # ----------------------------------------------------------------------------
 POSICION_IMU = {"muslo": 0.55, "pierna": 0.50}
 TAMANO_IMU = (0.012, 0.004, 0.009)     # m, medias medidas (ancho, espesor, alto)
@@ -289,10 +272,7 @@ def agregar_exo(spec, model, data, *, femur, tibia, talus, rodilla, lateral, ade
                             quat=quat(R, lateral, anterior),
                             mass=MASA_ALMOHADILLA, **estilo("exo_valva"))
         else:
-            # Articulación lateral del tobillo, al final de la barra de la
-            # pierna. Es libre, como en el exoesqueleto de Lerner, para que los
-            # resultados sean comparables: no limita el tobillo y solo aporta
-            # su masa, pegada a la tibia. El estribo del pie no se modela.
+            # articulación del tobillo libre, como la de Lerner: solo aporta masa
             t0 = rodilla + largo * eje + d_barra * lateral
             cuerpo.add_geom(name=f"{nombre}_tobillo", type=mujoco.mjtGeom.mjGEOM_CYLINDER,
                             size=[DIAMETRO_TOBILLO / 2, 0, 0],
@@ -321,9 +301,8 @@ def agregar_exo(spec, model, data, *, femur, tibia, talus, rodilla, lateral, ade
                             quat=quat(R, anterior, unit(np.cross(lateral, anterior))), group=GRUPO_MASA,
                             rgba=COLOR_SENSOR)
 
-    # Topes mecánicos del exo: 0° (extensión) a TOPE_FLEXION_EXO. Se activa el
-    # límite de la junta: en el modelo de 6 años MyoConverter deja todas las
-    # juntas sin límite (limited="false") y los topes no harían nada.
+    # topes del exo (0° a TOPE_FLEXION_EXO); hay que activar el límite porque
+    # MyoConverter deja todas las juntas con limited="false"
     junta = spec.joint(junta_rodilla)
     tope, recta = np.radians(TOPE_FLEXION_EXO), np.radians(TOPE_EXTENSION_EXO)
     if signo_flexion > 0:
@@ -346,11 +325,8 @@ def agregar_exo(spec, model, data, *, femur, tibia, talus, rodilla, lateral, ade
                         objtype=mujoco.mjtObj.mjOBJ_JOINT, objname=junta_rodilla)
 
     if planta is not None:
-        # FSR de la plantilla: uno bajo cada punto de apoyo de la planta del
-        # pie. El sitio es una caja delgada que abarca el punto donde el pie
-        # toca el suelo; el sensor de contacto suma las fuerzas normales dentro
-        # de ella. Cada FSR va en el cuerpo que apoya (los de los dedos se
-        # mueven con los dedos).
+        # un FSR (sensor touch) en cada punto de apoyo de la planta, en el cuerpo
+        # que apoya
         for pie, nombre, p in planta:
             b = model.body(pie).id
             R, x = data.xmat[b].reshape(3, 3), data.xpos[b]

@@ -1,27 +1,13 @@
-"""
-Curvas de marcha de las dos piernas y de la pelvis para el modelo de 6 años.
+"""Curvas de Senden (3-6 años, lenta) de las dos piernas y la pelvis para el
+modelo de 6 años. Cada pierna en su propio ciclo (0 % = su contacto inicial);
+la pelvis va en el ciclo derecho. Convención Plug-in Gait.
 
-Fuente: Senden et al., grupo de 3 a 6 años, velocidad lenta
-(07_AgeGroups_slow.xlsx del archivo de OSF 3xqew), media cada 1 % del ciclo.
-Cada pierna tiene su propio ciclo: el 0 % de la derecha es su contacto
-inicial y el 0 % de la izquierda es el contacto inicial izquierdo. Las hojas de
-la pelvis van en el ciclo de la derecha.
+Sale en data/marcha/: senden_3a6_lenta_ambas.csv (ángulos) y
+senden_3a6_lenta_parametros.csv (zancada, apoyo de cada pierna, desfase y
+velocidad).
 
-Convención Plug-in Gait (positivo): flexión de cadera, aducción, rotación
-interna, flexión de rodilla, dorsiflexión; pelvis con inclinación anterior,
-oblicuidad hacia arriba y rotación interna del lado derecho.
-
-Salida (data/marcha/):
-  senden_3a6_lenta_ambas.csv
-    pct, cadera_flexion_r, cadera_aduccion_r, cadera_rotacion_r, rodilla_r, tobillo_r,
-         cadera_flexion_l, cadera_aduccion_l, cadera_rotacion_l, rodilla_l, tobillo_l,
-         pelvis_inclinacion, pelvis_oblicuidad, pelvis_rotacion   (°)
-  senden_3a6_lenta_parametros.csv
-    zancada (s), apoyo_r y apoyo_l (% del ciclo), desfase_l (% del ciclo), velocidad (m/s)
-
-Uso (desde la carpeta del repo):
-  python scripts/preparar_datos_marcha_6y.py
-  python scripts/preparar_datos_marcha_6y.py --senden RUTA/07_AgeGroups_slow.xlsx
+    python scripts/preparar_datos_marcha_6y.py
+    python scripts/preparar_datos_marcha_6y.py --senden RUTA/07_AgeGroups_slow.xlsx
 """
 
 import argparse

@@ -1,47 +1,18 @@
-"""
-Paso 2 de la simulación con músculos: SIMULACIÓN HACIA ADELANTE. Los músculos
-mueven el modelo y el exoesqueleto SÍ cambia la marcha.
+"""Simulación hacia adelante con músculos: los 68 músculos mueven el modelo y el
+exo sí puede cambiar la rodilla.
 
-  1. Orden del niño: las activaciones de la optimización estática
-     (musculos_6y.py) para el niño C8 con el cuádriceps débil de P4, llevando
-     el exo apagado (con su masa). Es su marcha habitual con el dispositivo.
-  2. Simulación: los 68 músculos reciben esa orden (adelantada lo que tarda la
-     activación). Además:
-       - arnés: sostiene la pelvis en avance, de lado y en rotación (para que
-         no se caiga), pero deja LIBRE su altura: el peso lo cargan las piernas;
-       - corrección suave en cadera, rodilla y tobillo (como un reflejo), para
-         que la marcha no se desvíe. Es blanda a propósito: con ella la postura
-         del apoyo (cuánto se agacha) la deciden los músculos y el exo, no un
-         controlador rígido;
-       - contacto de cada pie con el suelo solo en su fase de apoyo.
-  3. Experimento: la MISMA orden muscular con el exo apagado y con el exo
-     encendido, con los perfiles de Lerner (casi constante en todo el
-     apoyo), propuesto (50 % de la demanda extensora del apoyo) y correctivo.
-     La diferencia en la rodilla la predice la simulación, no se impone.
-  4. Control del exo, dos formas:
-       - "reloj": el perfil se manda según el % del ciclo de la marcha medida;
-       - "sensores" (LAZO CERRADO, "correctivo LC" en la tabla): la máquina de
-         estados de controlador_exo.py lee los FSR de la plantilla y el
-         encoder del motor DEL MODELO a 500 Hz, con ruido, cuantización y 20 ms
-         de latencia, y su torque mueve ese mismo modelo. Es como funcionaría
-         el dispositivo real. El visor y comparar_marcha.py usan este.
-     Limitación: el contacto de cada pie se activa en su apoyo medido, así que
-     el contacto inicial que ven los FSR sigue a la marcha medida; la
-     oscilación tardía (encoder), el avance dentro del apoyo y el torque sí
-     salen de lo que pasa en la simulación.
+La orden muscular sale de musculos_6y.py (C8 con el cuádriceps débil, con el
+exo puesto y apagado). Para que no se caiga hay un arnés en la pelvis (la altura
+queda libre, el peso lo carga el suelo) y un PD suave en cadera, rodilla y
+tobillo que hace de reflejo; se prueban tres rigideces (x0.8, x1.25, x2.0).
+Con la misma orden muscular se compara el exo apagado contra cada perfil,
+mandado por reloj o por la máquina de estados con los sensores del modelo
+(control="sensores", lazo cerrado).
 
-Resultado (ver la tabla): el perfil de Lerner extiende la rodilla en el apoyo
-en todas las rigideces estables, más cuanto más blando es el control del
-niño (de ~1° con control rígido a ~11° a mitad del apoyo con control blando,
-cerca de los +12° medidos por Lerner); el propuesto baja el esfuerzo pero casi
-no cambia la postura. Por debajo de reflejo x0,8 la marcha se vuelve
-inestable. La orden muscular de la optimización estática no basta sola para
-caminar estable (sin reflejo de rodilla la marcha se desvía 14–22°).
+Limitación: el contacto de cada pie solo se activa durante su apoyo medido.
 
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-  python scripts/marcha_musculos_6y.py                      # experimento + gráfica
-  python scripts/marcha_musculos_6y.py --ver encendido      # ver la simulación en lazo cerrado (apagado | encendido)
-  python scripts/comparar_marcha.py --musculos --gif        # medido | simulado sin exo | simulado con exo
+    python scripts/marcha_musculos_6y.py                   # tabla + gráfica
+    python scripts/marcha_musculos_6y.py --ver encendido   # visor (apagado | encendido)
 """
 
 import argparse
@@ -68,40 +39,21 @@ ADELANTO = 0.015        # s: la orden se adelanta lo que tarda la activación de
 ARNES = {"pelvis_tx": (20000, 800), "pelvis_tz": (20000, 800),
          "pelvis_rotation": (800, 30), "pelvis_tilt": (800, 30), "pelvis_list": (800, 30),
          "lumbar_extension": (300, 10), "lumbar_bending": (300, 10), "lumbar_rotation": (300, 10)}
-# corrección suave (N·m/rad, N·m·s/rad) por articulación, a multiplicar por la rigidez
+# PD tipo reflejo (Kp N·m/rad, Kd N·m·s/rad), se multiplica por la rigidez
 REFLEJO = {"hip_flexion": (60, 3), "hip_adduction": (120, 4), "hip_rotation": (120, 4),
            "knee_angle": (40, 2), "ankle_angle": (40, 2)}
-RIGIDECES = (0.8, 1.25, 2.0)    # blando (estable más bajo), el que mejor sigue la marcha medida, rígido
-# Contacto de cada pie con el suelo solo en su fase de apoyo. Con el contacto
-# siempre activo, la pierna que oscila arrastra el pie y tropieza (la marcha se
-# desvía 10–34° y los resultados dejan de ser estables).
-CONTACTO_SIEMPRE = False
-# El contacto se activa también desde CONTACTO_DESDE (% del ciclo de esa
-# pierna), al final de la oscilación: el pie baja para pisar y, si llega antes
-# que en la marcha medida, pisa en vez de atravesar el suelo (sin esto se
-# hundía hasta 16 mm entre el 75 % y el 100 %). El roce que hace tropezar está
-# en la oscilación temprana y media, que sigue sin contacto.
-CONTACTO_DESDE = 100.0   # 100 = desactivado: con 75 % el pie aterriza antes y la marcha se cae
-# LIMITACIÓN conocida: al final de la oscilación (75–100 %) el pie que oscila
-# baja 1–2 cm por debajo del suelo, porque en la simulación la pelvis queda
-# ~15 mm más baja que en la marcha medida y ese pie no tiene contacto (si lo
-# tiene, roza y tropieza). No afecta el apoyo, que es lo que se mide. Se
-# probó y se descartó: contacto siempre activo, contacto desde el 75 %, sostén
-# vertical del arnés (6–22 % del peso) y doblar más rodilla y tobillo en la
-# oscilación: o no lo arreglaban o desestabilizaban la marcha.
-# En la oscilación la pierna no carga peso y el niño guía el pie con
-# precisión: su corrección se multiplica por FACTOR_OSCILACION, para que el pie
-# pase por encima del suelo en vez de atravesarlo. La postura del apoyo, que es
-# lo que se mide, sigue con el control blando.
-FACTOR_OSCILACION = 4.0
-# Contacto del pie más rígido que el de MuJoCo por defecto (0,02 s): con el
-# peso del niño sobre las esferas de los pies, el pie se hundía hasta 29 mm.
-SOLREF_PIE = (0.004, 1.0)
-RIGIDEZ_VER = 1.25    # control intermedio: el que mejor sigue a C8 (con x0,8 el lazo cerrado se descontrola)
+RIGIDECES = (0.8, 1.25, 2.0)    # blando, intermedio (el que mejor sigue a C8), rígido
+# El pie solo tiene contacto durante su apoyo medido: con contacto todo el
+# tiempo el pie que oscila roza el suelo y el niño tropieza. Por eso al final de
+# la oscilación el pie baja 1-2 cm bajo el suelo (la pelvis simulada queda
+# ~15 mm más baja que la medida). Se probó activar el contacto desde el 75 %,
+# sostener al niño con el arnés y doblar más la rodilla en la oscilación, y
+# ninguna lo arreglaba sin desestabilizar la marcha.
+FACTOR_OSCILACION = 4.0         # en la oscilación el reflejo es más firme, para que el pie no atraviese el suelo
+SOLREF_PIE = (0.004, 1.0)       # pie más rígido que el de MuJoCo por defecto (se hundía hasta 29 mm)
+RIGIDEZ_VER = 1.25              # para el visor y comparar_marcha.py
 PERFIL_VER = "exo correctivo"
-# Una corrida con error RMS frente a la marcha medida mayor que esto se
-# considera descontrolada: no se grafica ni se usa en las tablas.
-ERROR_MAXIMO = 15.0   # °
+ERROR_MAXIMO = 15.0             # ° de error frente a C8: más que esto, la corrida se descontroló y no se usa
 CONTROL_VER = "sensores"     # lazo cerrado con los sensores del modelo (controlador_exo.py)
 
 
@@ -244,9 +196,7 @@ class Simulacion:
         for k, l in enumerate(m6.LADOS):
             fase_l = p if l == "r" else (p - self.P["desfase"]) % 100
             apoyo = fase_l < self.P["despegue"][l]
-            if not CONTACTO_SIEMPRE:
-                activo = apoyo or fase_l >= CONTACTO_DESDE
-                self.model.geom_contype[self.pies[l]] = self.model.geom_conaffinity[self.pies[l]] = int(activo)
+            self.model.geom_contype[self.pies[l]] = self.model.geom_conaffinity[self.pies[l]] = int(apoyo)
             if self.exo is not None and self.controladores is None:
                 d.ctrl[self.exo[k]] = self.interp(self.perfil[:, k], t) if self.encendido else 0.0
         if self.controladores is not None:

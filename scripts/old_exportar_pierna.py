@@ -1,57 +1,12 @@
-"""
-Exporta la pierna derecha del niño (old_modelo_nino.py) como XML de MuJoCo independiente.
+"""VERSIÓN ANTERIOR (etapa 1). Exporta la pierna derecha del niño escalado
+(old_modelo_nino.py) como XML independiente en modelos/old_pierna_nino/: un
+archivo por caso (sano y tres escenarios de PC), con y sin exo, con la pelvis
+fija, IMU, cámaras y los keyframes "home" y "popliteo".
 
-Abrir los XML en el visor de MuJoCo. Copiar y pegar en la terminal, desde la
-carpeta del repo (Proy_leg). En el visor, el keyframe "popliteo" se carga desde
-el panel derecho: Simulation > Key > 1, botón "Load key".
-
-  Niño sano:
-    python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_sano.xml
-
-  PC sin acortamiento:
-    python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_pc_sin_acortamiento.xml
-
-  PC moderado:
-    python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_pc_moderado.xml
-
-  PC severo:
-    python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_pc_severo.xml
-
-  Con exoesqueleto (el motor se prueba en el panel derecho: Control > exo_rodilla):
-    python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_pc_sin_acortamiento_exo.xml
-    python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_pc_moderado_exo.xml
-    python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_pc_severo_exo.xml
-
-  Volver a exportar (después de cambiar old_modelo_nino.py o el exoesqueleto):
     python scripts/old_exportar_pierna.py
+    python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_pc_moderado_exo.xml
 
-Genera en modelos/old_pierna_nino/ un XML por caso (sano y los escenarios de PC),
-con las mallas de los huesos copiadas en meshes/ y el escenario en escena.xml.
-Los XML no necesitan myo_sim para abrirse: basta con mujoco.
-
-Qué queda en el XML:
-  - Pelvis fija en el espacio (sin la articulación libre) y pierna derecha
-    completa: cadera (3 GdL), rodilla con sus acoples, tobillo, subtalar y
-    metatarsofalángica, con los 40 músculos de esa pierna.
-  - La pierna cuelga con el pie HOLGURA_PIE por encima del piso.
-  - Sensores, siempre sobre la piel o en el dispositivo (nunca dentro del cuerpo):
-      sin exo: dos IMU (acelerómetro + giroscopio) apoyados en la piel, en la
-      cara anterolateral, a la mitad del muslo y de la pierna;
-      con exo: los IMU van sobre las conchas y se agrega el encoder del motor
-      (encoder_rodilla_pos / _vel), ver exo.py;
-      FSR de la planta: los sensores de contacto r_foot (talón) y r_toes
-      (dedos) que trae MyoLeg bajo la planta del pie;
-      ángulo de cadera, rodilla y tobillo y velocidad de rodilla del modelo
-      (referencia para comparar con los sensores).
-  - Cámaras lateral, frontal e isométrica que siguen a la tibia.
-  - Keyframes "home" (pierna extendida) y "popliteo" (cadera a 90° y rodilla
-    en el ángulo poplíteo de ese caso).
-  - Versiones _exo (solo PC): exoesqueleto de rodilla con motor AK60-6,
-    barras, valvas, almohadilla, actuador de torque y tope mecánico (ver
-    parámetros del exoesqueleto abajo y _agregar_exo).
-
-NO EDITAR los XML a mano: se sobrescriben. Para cambiar algo de la pierna se
-cambia old_modelo_nino.py o este script y se vuelve a exportar.
+Los XML se generan: no editarlos a mano.
 """
 
 import shutil

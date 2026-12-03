@@ -1,130 +1,87 @@
 # Proy_leg
 
-Proyecto de Wearable Robotics: simulación biomecánica de la pierna con los modelos musculoesqueléticos de MyoSuite (`myo_sim`) en MuJoCo.
+Proyecto de Wearable Robotics: exoesqueleto de rodilla para un niño con parálisis cerebral y marcha agachada, simulado en MuJoCo sobre un modelo musculoesquelético pediátrico de 6 años.
+
+El caso de referencia es P4 de Lerner et al. 2017 (5 años, 20,6 kg, PC espástica diplejía, cuádriceps de 0,69 N·m/kg). Para la marcha agachada completa se usa el niño C8 de Steele et al. 2010, el único con cinemática, fuerzas del suelo y centro de presión del mismo niño.
 
 ## Instalación
 
-Requisitos: Python 3.10 o superior (probado con 3.13).
-
-1. Clonar este repositorio.
-2. Clonar `myo_sim` dentro de la carpeta del repo (no se sube a este repo, cada quien lo clona):
-
-   ```bash
-   git clone https://github.com/MyoHub/myo_sim.git
-   ```
-
-3. Instalar `myo_sim` en modo editable. Esto instala también `mujoco` y `numpy`:
-
-   ```bash
-   pip install -e myo_sim
-   ```
-
-4. Instalar las demás librerías que usan los scripts:
-
-   ```bash
-   pip install matplotlib openpyxl
-   ```
-
-   `openpyxl` solo hace falta para `preparar_datos_marcha.py`, que lee los Excel originales de marcha.
-
-Versiones con las que se ha probado: `mujoco` 3.16.0, `numpy` 2.2.4, `matplotlib` 3.10.1, `openpyxl` 3.1.5.
-
-Para comprobar que todo quedó bien instalado:
+Python 3.10 o superior (probado con 3.13).
 
 ```bash
-python -c "import myo_sim; m, d = myo_sim.load('myolegs'); print(m.nu, 'músculos')"
+pip install mujoco numpy scipy matplotlib pillow
 ```
 
-Debe imprimir `80 músculos`. Si sale `ModuleNotFoundError: No module named 'myo_sim'`, repite el paso 3 desde la carpeta del repo. Esto pasa, por ejemplo, si moviste la carpeta `myo_sim` después de instalarla.
+Versiones probadas: `mujoco` 3.16.0, `numpy` 2.2.4, `scipy` 1.15.2, `matplotlib` 3.10.1, `pillow` 11.1.0.
 
-## Scripts
+Solo para algunos scripts:
+- `openpyxl` (3.1.5): `preparar_datos_marcha*.py` y `preparar_fuerzas_marcha.py`, que leen los Excel originales.
+- `opensim`: `modelo_6y_marcha.py`. MyoConverter: `convertir_6y_mujoco.py`.
+- `myo_sim`: solo los scripts `old_` de la primera etapa. Se clona dentro del repo (no se sube) y se instala con `pip install -e myo_sim`.
+
+## Estructura
+
+```
+scripts/      código (los que empiezan por old_ son de etapas anteriores)
+modelos/      nino6y_mujoco/: el modelo de 6 años en MuJoCo (el que se usa)
+              old_pierna_nino/: la pierna MyoLeg escalada de la primera etapa
+data/         marcha/: curvas de Senden, Lerner y Steele en CSV
+              opensim_6y/: el modelo OpenSim de 6 años reducido para marcha
+resultados/   figuras y GIFs
+docs/         introducción y metodología del informe
+```
+
+## Cómo se corre
+
+Los datos y el modelo ya están generados, así que normalmente solo hacen falta estos:
 
 ```bash
-python scripts/old_ver_pierna.py                     # abre el visor de MuJoCo con el modelo myolegs
-python scripts/old_dif_legs.py                       # compara articulaciones y músculos de myolegs y myolegs26
-python scripts/old_prueba_poplitea.py                # prueba del ángulo poplíteo: tabla + gráfica
-python scripts/old_prueba_poplitea.py --ver severo   # además muestra la pose final (normal | moderado | severo)
-python scripts/old_modelo_nino.py                    # modelo escalado al niño (P4): tabla de la versión sana y los escenarios de PC
-python scripts/old_modelo_nino.py --ver sano                    # visor en la pose del ángulo poplíteo
-python scripts/old_modelo_nino.py --ver pc --escenario severo   # sin_acortamiento | moderado | severo
+python scripts/resultados_proyecto.py            # fig1 a fig5 (tarda unos minutos)
+python scripts/figura_exo_sensores.py            # fig_exo_sensores: el exo y dónde va cada sensor
+python scripts/comparar_marcha.py --musculos     # visor: sano | C8 sin exo | C8 con exo (simulados)
+python scripts/comparar_marcha.py --teoria       # visor: sano | C8 esperado según Lerner | C8 simulado con exo
 ```
 
-### Pierna del niño como XML de MuJoCo
-
-En `modelos/old_pierna_nino/` está la pierna derecha del niño como XML independiente (no necesita `myo_sim`), un archivo por caso: `pierna_nino_sano.xml`, `pierna_nino_pc_sin_acortamiento.xml`, `pierna_nino_pc_moderado.xml` y `pierna_nino_pc_severo.xml`. Tienen la pelvis fija, los 40 músculos de la pierna, dos IMU (muslo y pierna), cámaras y los keyframes `home` y `popliteo`.
-
-Los casos de PC tienen además una versión con exoesqueleto (`pierna_nino_pc_<escenario>_exo.xml`): motor AK60-6 coaxial con la rodilla, barras laterales, valvas posteriores, almohadilla anterior y articulación libre del tobillo (1,0 kg). El actuador `exo_rodilla` da torque en la rodilla, en N·m: positivo es extensor y se satura a ±6 N·m.
+Por partes:
 
 ```bash
-python -m mujoco.viewer --mjcf=modelos/old_pierna_nino/pierna_nino_sano.xml   # abrir un caso
-python scripts/old_exportar_pierna.py                                         # regenerarlos tras cambiar old_modelo_nino.py
-python scripts/old_mover_pierna.py --caso pc_moderado_exo                     # verla moverse: asistencia ON/OFF cada 2 s
+python scripts/marcha_6y.py --caso crouch           # marcha medida de C8 en el modelo
+python scripts/dinamica_inversa_6y.py               # torque de rodilla neto y biológico
+python scripts/musculos_6y.py                       # activaciones musculares (optimización estática)
+python scripts/marcha_musculos_6y.py                # simulación con músculos, exo por reloj y en lazo cerrado
+python scripts/marcha_musculos_6y.py --ver encendido
 ```
 
-Los XML se generan: no se editan a mano.
+`--lento 2` en los visores pone la marcha a media velocidad, y `--gif` guarda un GIF en `resultados/` en vez de abrir el visor.
 
-### Ciclo de marcha
+## Cómo se llegó a la versión final
 
-`old_marcha.py` mueve la pierna siguiendo los ángulos medidos en cada % del ciclo de marcha (la pelvis está fija, así que camina en el aire):
+El proyecto pasó por cuatro etapas. Lo de las primeras quedó con el prefijo `old_` para que se vea el proceso; sigue funcionando, pero los resultados finales no salen de ahí.
 
-```bash
-python scripts/old_marcha.py --caso sano              # Senden, 3–6 años, lenta
-python scripts/old_marcha.py --caso pc_moderado       # rodilla de P4 (Lerner 2017)
-python scripts/old_marcha.py --caso pc_moderado_exo   # + perfil de torque del exo de Lerner
-python scripts/old_marcha.py --caso sano --lento 3    # en cámara lenta
-```
+1. **Pierna MyoLeg escalada** (`old_modelo_nino.py`, `old_prueba_poplitea.py`, `old_exportar_pierna.py`, `old_mover_pierna.py`, `old_marcha.py`, `modelos/old_pierna_nino/`). Se escaló el modelo adulto de MyoSuite al tamaño de P4, se calibró la fuerza con McKay et al. 2017 y se modelaron escenarios de acortamiento de isquiotibiales con la prueba del ángulo poplíteo. Problemas: el niño seguía teniendo proporciones y brazos de momento de adulto, y era una sola pierna con la pelvis fija ("caminaba en el aire").
+2. **Modelo pediátrico de 6 años** (`modelo_6y_marcha.py`, `convertir_6y_mujoco.py`, `ajustar_mujoco316.py`). Se tomó el modelo OpenSim de Schmid et al. 2020, se redujo a pelvis, piernas y torso y se pasó a MuJoCo con MyoConverter. Al principio la marcha de PC mezclaba la rodilla de P4 con la cadera y el tobillo de un niño sano (casos `pc` de `marcha_6y.py`), lo que dejaba el pie en puntas; después se cambió a C8, que tiene todo medido.
+3. **Primera simulación dinámica** (`old_dinamica_6y.py`, `resultados/old_dinamica_6y_exp*.png`). Pelvis guiada y PDs en vez de músculos. Se descartó porque con la pelvis impuesta y el pie apoyado la ayuda del exo se repartía entre cadera, tobillo y suelo, y los resultados dependían de las ganancias. En su lugar se usó dinámica inversa para el esfuerzo. En la comparación visual, la mejora de postura se impuso a mano con los +12° de Lerner (`resultados/old_comparacion_marcha.gif`).
+4. **Versión final**: dinámica inversa de C8 (`dinamica_inversa_6y.py`), optimización estática (`musculos_6y.py`) y simulación hacia adelante con músculos (`marcha_musculos_6y.py`), donde el exo sí cambia la rodilla. El exo se controla con una máquina de estados que lee los FSR y el encoder del modelo (`controlador_exo.py`, lazo cerrado). Se compararon tres perfiles de torque y se eligió el correctivo.
 
-De P4 solo se tiene la rodilla: la cadera y el tobillo de los casos de PC son los de Senden (supuesto). Las curvas están en `data/marcha/`. Para regenerarlas desde los Excel originales (Senden en OSF 3xqew y el digitalizado de Lerner), corre `python scripts/preparar_datos_marcha.py`.
+## Resultados
 
-Para usar el modelo del niño desde otro script en `scripts/`:
+| Archivo | Qué muestra |
+|---|---|
+| `fig1_problema.png` | rodilla y momento de rodilla: niño sano, P4 y C8 |
+| `fig2_solucion.png` | torque del exo y torque y potencia biológicos de C8 con cada perfil |
+| `fig3_sensores.png` | FSR, encoder y máquina de estados sobre la marcha de C8 |
+| `fig4_postura.png` | simulación con músculos: cuánto extiende la rodilla cada perfil |
+| `fig5_teoria_vs_simulacion.png` | lo que logra el exo frente a lo esperado |
+| `fig_exo_sensores.png` | el exo y la ubicación de los sensores |
+| `comparacion_musculos.gif`, `comparacion_teoria.gif` | las comparaciones en MuJoCo |
+| `dinamica_inversa_6y_crouch.png`, `musculos_6y.png`, `marcha_musculos_6y.png` | figuras de apoyo de cada paso |
+| `old_*` | figuras de etapas anteriores |
 
-```python
-from old_modelo_nino import cargar_nino, spec_nino
-model, data = cargar_nino("sano")
-model, data = cargar_nino("pc", "moderado")   # sin_acortamiento | moderado | severo
-spec = spec_nino("pc", "severo")              # MjSpec editable, para agregarle el exoesqueleto antes de compilar
-```
+## Datos
 
-### Resultados para mostrar
+- Senden et al. 2023: niños con desarrollo típico de 3 a 6 años, velocidad lenta (OSF 3xqew).
+- Lerner et al. 2017: rodilla, momento de rodilla y perfil de torque del exo de P4 (digitalizados).
+- Steele et al. 2010: marcha agachada (SimTK, crouchgait); se usa el niño C8.
+- Schmid et al. 2020: modelo OpenSim de 6 años (SimTK, spine-children).
 
-```bash
-python scripts/comparar_marcha.py            # visor: niño sano | marcha agachada (C8) | agachada con exo, lado a lado
-python scripts/comparar_marcha.py --gif      # lo mismo como resultados/comparacion_marcha.gif
-python scripts/resultados_proyecto.py        # fig1_problema … fig5_teoria_vs_simulacion en resultados/
-python scripts/figura_exo_sensores.py        # fig_exo_sensores: el exo y dónde va cada sensor
-```
-
-### Simulación con músculos
-
-```bash
-python scripts/musculos_6y.py                      # paso 1: activación muscular con y sin exo (optimización estática)
-python scripts/marcha_musculos_6y.py               # paso 2: los músculos mueven el modelo; el exo cambia la rodilla
-python scripts/comparar_marcha.py --musculos       # niño sano | con PC simulado sin exo | con PC simulado con exo
-python scripts/comparar_marcha.py --musculos --gif # lo mismo como resultados/comparacion_musculos.gif
-```
-
-El exo de la simulación con músculos se controla en **lazo cerrado**: la máquina de estados de `scripts/controlador_exo.py` lee los FSR de la plantilla y el encoder del motor del propio modelo (500 Hz, con ruido y 20 ms de latencia) y su torque mueve ese modelo. Es el mismo controlador de `fig3_sensores`.
-
-### Dinámica inversa (torque biológico de rodilla con y sin exo)
-
-```bash
-python scripts/preparar_fuerzas_marcha.py    # fuerzas del suelo de Senden y momento de P4 de Lerner -> data/marcha/
-python scripts/dinamica_inversa_6y.py        # tabla + gráficas en resultados/
-python scripts/dinamica_inversa_6y.py --ver crouch_exo   # ver la marcha con la fuerza del suelo y los torques de rodilla
-```
-
-### Modelos OpenSim de 6 años
-
-En `data/opensim_6y/` están las versiones de marcha (pelvis, dos piernas y torso unido, 68 músculos) de los modelos pediátricos de 6 años de Schmid et al. (SimTK, spine-children): `Male_06years_marcha.osim` (22,2 kg, el que corresponde a P4) y `Female_06years_marcha.osim` (21,5 kg). Se generan con `scripts/modelo_6y_marcha.py` a partir del `.osim` original de SimTK (los comandos están al inicio del script). Ese script necesita además el paquete `opensim` de Python. La carpeta `Geometry/` tiene que quedar junto a los `.osim`. Los `.osim` ya están generados, así que para verlos no hace falta correrlo.
-
-Para verlos caminar se usa la interfaz gráfica de OpenSim 4.x (gratis en simtk.org), no MuJoCo:
-
-1. File > Open Model… → `data/opensim_6y/Male_06years_marcha.osim`
-2. File > Load Motion… → `data/opensim_6y/marcha_sano.mot` o `marcha_P4.mot`
-3. Play en la barra de movimiento.
-
-Los `.mot` salen de las mismas curvas de `data/marcha/` y se regeneran con `python scripts/old_exportar_mot.py`.
-
-### Archivos `old_`
-
-Los scripts, modelos y resultados que empiezan por `old_` son de etapas anteriores del proyecto: el modelo MyoLeg de una pierna escalado al niño, la simulación dinámica de cadena cerrada (sus números no son confiables) y las figuras ya reemplazadas. Se dejan como respaldo y siguen funcionando, pero los resultados del proyecto salen de los scripts sin `old_` (modelo de 6 años).
+Los CSV de `data/marcha/` se regeneran con los `preparar_*.py` si se tienen los archivos originales.

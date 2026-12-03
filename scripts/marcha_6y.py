@@ -1,63 +1,23 @@
-"""
-Marcha de las dos piernas en el modelo del niño de 6 años (MuJoCo), con
-cadera, rodilla y tobillo en ambas piernas y los pies en el suelo.
+"""Reproduce la marcha en el modelo de 6 años, con las dos piernas y los pies en
+el suelo. Los ángulos se imponen; la pelvis sube o baja para que el pie más bajo
+toque el suelo y avanza lo justo para que el pie de apoyo no resbale.
 
-Cinemática impuesta: cada articulación sigue el ángulo medido en cada % del
-ciclo. La pelvis ya no está colgada:
-  - su inclinación, oblicuidad y rotación siguen a Senden (sin la media, que
-    depende de cómo Plug-in Gait define la pelvis);
-  - su altura se ajusta para que el pie más bajo toque el suelo;
-  - avanza lo necesario para que el pie que acaba de pisar no resbale, así
-    que la velocidad sale de la cinemática y no se impone (sano: 0,90 m/s;
-    Senden midió 0,84 m/s).
+  sano               Senden, 3-6 años, velocidad lenta
+  crouch             niño C8 de Steele 2010 (todo medido del mismo niño)
+  crouch_exo         igual, con el exo en las dos piernas (no cambia el movimiento)
+  crouch_exo_mejora  igual, con los +12° de extensión que midió Lerner, impuestos
+  pc, pc_exo         primera versión: rodilla de P4 con cadera y tobillo de
+                     Senden. El pie quedaba en puntas, así que la flexión extra
+                     de rodilla se pasa al tobillo y el pie se levanta en la
+                     oscilación (FRACCION_TOBILLO, DESPEJE_PIE).
 
-Casos (las dos piernas en todos):
-  - sano:   cadera, rodilla y tobillo de Senden (3 a 6 años, lenta), cada pierna
-            con su curva; zancada de 0,95 s; la izquierda desfasada según el
-            tiempo de paso (50,3 % del ciclo).
-  - pc:     rodilla de P4 (Lerner 2017, sin exoesqueleto) en las dos piernas,
-            desfasada medio ciclo; zancada de 1,14 s; despegue al 67 %.
-            SUPUESTOS: cadera, tobillo y pelvis de Senden, registradas en el
-            despegue de P4 (su apoyo se estira del 59 % al 67 % del ciclo, la
-            forma no cambia); el tobillo suma la flexión extra de la rodilla de
-            P4 para que el pie apoye plano (FRACCION_TOBILLO) y el pie que
-            oscila se levanta hasta el despeje de Senden (DESPEJE_PIE); y la
-            curva de P4 (pierna más afectada) se usa en las dos piernas.
-  - pc_exo: lo mismo, con el exoesqueleto en las dos piernas (el de Lerner era
-            bilateral): las piezas de exo.py (motor AK60-6, barras, valvas,
-            almohadilla y tobillo libre, 1,0 kg por pierna) y un actuador por
-            rodilla, saturado a ±6 N·m, que aplica el perfil de torque de P4
-            en la fase de cada pierna. Como la cinemática está impuesta, el
-            torque no cambia el movimiento: se muestra en la terminal y en los
-            sensores.
+Aquí también están spec_modelo/cargar_modelo, que usan los demás scripts para
+cargar el modelo con o sin exo.
 
-  - crouch: un niño real con marcha agachada (Steele et al. 2010, SimTK
-            crouchgait; por defecto C8, 23,3 kg, rodilla a 33° en el apoyo):
-            pelvis, tronco, caderas, rodillas y tobillos de las dos piernas de
-            una misma zancada, y la fuerza del suelo con su centro de presión
-            dibujada como flecha. Sin supuestos de mezcla ni registro.
-  - crouch_exo: lo mismo, con el exoesqueleto de exo.py en las dos piernas y el
-            perfil de torque de P4 por kg, escalado a la masa del niño del
-            modelo (sin el exo) y ajustado al despegue de este niño.
-  - crouch_exo_mejora: lo mismo, con la postura que se espera con el exo según
-            lo medido por Lerner (+12° de extensión de rodilla en el apoyo,
-            MEJORA_EXTENSION). No es una predicción de la simulación.
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/marcha_6y.py --caso sano
-  python scripts/marcha_6y.py --caso pc
-  python scripts/marcha_6y.py --caso pc_exo
-  python scripts/marcha_6y.py --caso crouch
-  python scripts/marcha_6y.py --caso crouch_exo
-  python scripts/marcha_6y.py --caso crouch_exo_mejora     # con la mejora de postura de Lerner
-  python scripts/marcha_6y.py --caso crouch --nino C9    # otro niño de Steele
-  python scripts/marcha_6y.py --caso sano --lento 3      # 3 veces más lento
-  python scripts/marcha_6y.py --caso sano --cinta        # sin avanzar (como en cinta)
-
-Datos: data/marcha/ (ver preparar_datos_marcha_6y.py, preparar_datos_marcha.py y
-preparar_datos_crouch_steele.py).
-Modelo: modelos/nino6y_mujoco/nino6y_marcha.xml.
+    python scripts/marcha_6y.py --caso crouch
+    python scripts/marcha_6y.py --caso crouch_exo --lento 3
+    python scripts/marcha_6y.py --caso crouch --nino C9
+    python scripts/marcha_6y.py --caso sano --cinta
 """
 
 import argparse
@@ -77,26 +37,16 @@ DATOS = RAIZ / "data" / "marcha"
 ZANCADA_P4 = 1.14      # s, 2 × 60 / 105 pasos/min (Lerner Tabla 2)
 DESPEGUE_P4 = 67.0     # % del ciclo (banda gris de la Figura 2 de Lerner)
 DESFASE_P4 = 50.0      # % del ciclo, supuesto simétrico
-# Compensación de la marcha agachada en el caso pc. De P4 solo hay rodilla: si
-# se usan la cadera y el tobillo del niño sano con una rodilla 25–40° más
-# flexionada, el pie gira con la pierna y queda en punta (planta a -20° a -58°
-# en el apoyo). En el plano sagital la inclinación del pie es cadera - rodilla
-# + tobillo, así que la flexión extra de la rodilla (Δ = rodilla de P4 -
-# rodilla de Senden, solo si es positiva) se reparte entre tobillo
-# (dorsiflexión) y cadera (flexión) y el pie conserva la orientación respecto
-# al suelo del niño sano. SUPUESTO: el reparto real de P4 no se conoce; 1.0 =
-# todo en el tobillo, 0.0 = todo en la cadera.
+# Caso pc: con la rodilla de P4 y la cadera y el tobillo del sano el pie quedaba
+# en puntas. Como inclinación del pie = cadera - rodilla + tobillo, la flexión
+# extra de rodilla se pasa al tobillo (1.0) o a la cadera (0.0). Supuesto.
 FRACCION_TOBILLO = 1.0
-# En la oscilación temprana P4 dobla la rodilla menos que el sano (55° contra
-# 70°) y la punta del pie que oscila queda más baja que el pie de apoyo. Como
-# haría el niño, se sube la punta (más dorsiflexión) hasta este despeje sobre el
-# pie de apoyo: el despeje medio medido por Senden a los 3–6 años (gait_slow,
-# foot.clear = 1,54 cm). Solo en los casos pc.
+# Caso pc: P4 dobla poco la rodilla en la oscilación y el pie arrastraba; se sube
+# la punta hasta el despeje medio de Senden (foot.clear).
 DESPEJE_PIE = 0.0154   # m
 MUESTRAS = 400         # poses precalculadas por ciclo
-# Grosor del muslo y de la pierna para ubicar valvas, barras y motor del exo.
-# El modelo de 6 años no tiene cápsulas de colisión en las piernas: se usan las
-# de la pierna MyoLeg escalada a P4 (femur2_col_r y tibia1_col_r).
+# radios del muslo y la pierna para ubicar el exo (de las cápsulas de MyoLeg
+# escalada a P4; el modelo de 6 años no tiene)
 RADIO_MUSLO = 0.0456   # m
 RADIO_PIERNA = 0.0381  # m
 TRAMO = 4              # ciclos antes de volver al inicio de la pista
@@ -121,12 +71,9 @@ CROUCH_JUNTAS = ("hip_flexion", "hip_adduction", "hip_rotation", "knee_angle", "
 CROUCH_TRONCO = ("pelvis_tilt", "pelvis_list", "pelvis_rotation",
                  "lumbar_extension", "lumbar_bending", "lumbar_rotation")
 ESCALA_FLECHA = 0.5    # m de flecha por cada peso corporal
-# Mejora esperada de la postura con el exo (caso crouch_exo_mejora). La
-# simulación no predice el cambio de la marcha (la cinemática está impuesta): se
-# usa el efecto MEDIDO por Lerner et al. 2017 con su exoesqueleto, +12° de
-# extensión de rodilla en el apoyo. Se aplica con una campana que es máxima a
-# mitad del apoyo y vale cero en el contacto inicial y en el despegue; el
-# tobillo compensa lo mismo para que el pie siga apoyando plano.
+# crouch_exo_mejora: +12° de extensión en el apoyo (lo que midió Lerner),
+# aplicados como una campana sin² que es cero en el contacto y el despegue; el
+# tobillo compensa para que el pie siga plano.
 MEJORA_EXTENSION = 12.0   # °
 
 
@@ -188,10 +135,8 @@ def caso_marcha(caso, nino=NINO_CROUCH):
                     desfase=par["desfase_l"], velocidad_ref=par["velocidad"])
     p4 = leer_csv("lerner_P4.csv")
     c = dict(c)
-    # Registro en el despegue: el apoyo de Senden (hasta su despegue) se estira
-    # hasta el despegue de P4 y la oscilación se comprime, para que cadera,
-    # tobillo y pelvis cambien de fase al mismo tiempo que la rodilla de P4.
-    # La forma de las curvas no cambia, solo su reparto en el ciclo.
+    # el apoyo de Senden se estira hasta el despegue de P4 para que todo cambie
+    # de fase a la vez que la rodilla
     pct = c["pct"]
     for nombre in list(c):
         if nombre == "pct":
@@ -201,9 +146,7 @@ def caso_marcha(caso, nino=NINO_CROUCH):
         origen = np.interp(pct, [0, DESPEGUE_P4, 100], [0, apoyo, 100])
         c[nombre] = np.interp(origen, pct, c[nombre], period=100)
     for lado in LADOS:
-        # Solo se compensa la flexión EXTRA (Δ > 0). En la oscilación temprana
-        # P4 dobla la rodilla menos que el sano (Δ < 0): compensar ahí bajaría
-        # la punta del pie por debajo del suelo.
+        # solo la flexión extra (Δ > 0); con Δ < 0 la punta bajaría del suelo
         delta = np.maximum(p4["rodilla"] - c[f"rodilla_{lado}"], 0.0)
         c[f"tobillo_{lado}"] = c[f"tobillo_{lado}"] + FRACCION_TOBILLO * delta
         c[f"cadera_flexion_{lado}"] = c[f"cadera_flexion_{lado}"] + (1 - FRACCION_TOBILLO) * delta
@@ -222,17 +165,12 @@ def cargar_modelo(con_exo):
 def spec_modelo(con_exo):
     """MjSpec del niño de 6 años, con o sin el exoesqueleto (sin compilar)."""
     spec = mujoco.MjSpec.from_file(str(MODELO))
-    # MyoConverter deja todas las juntas sin límite (limited="false"). La
-    # rodilla necesita su tope anatómico (-120° a +10°, en este modelo la
-    # flexión es negativa): sin él, con el exo empujando hacia la extensión y
-    # un control débil, la rodilla se hiperextendía hasta 60°.
+    # MyoConverter deja las juntas sin límite; sin el tope de la rodilla, con el
+    # exo empujando y control blando, se hiperextendía hasta 60°
     for lado in LADOS:
         spec.joint(f"knee_angle_{lado}").limited = mujoco.mjtLimited.mjLIMITED_TRUE
     if con_exo:
-        # El mismo exoesqueleto que la pierna MyoLeg (exo.py), en las dos
-        # piernas: piezas con su masa, inercia del rotor, topes de 0° y 100° y
-        # actuador saturado a ±6 N·m. Las piezas se ubican con las piernas
-        # extendidas (qpos0, que es una pose válida: ver ajustar_mujoco316.py).
+        # exo en las dos piernas, ubicado con las piernas extendidas (qpos0)
         model = spec.compile()
         data = mujoco.MjData(model)
         mujoco.mj_kinematics(model, data)

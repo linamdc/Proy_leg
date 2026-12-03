@@ -1,38 +1,14 @@
-"""
-Versión de marcha (dos piernas) del modelo pediátrico de 6 años de Schmid et al.
+"""Saca la versión de marcha del modelo de 6 años de Schmid et al. (SimTK,
+spine-children). Pelvis y piernas quedan igual; columna, costillas, cabeza y
+brazos se juntan en un solo torso con la misma masa, centro de masa e inercia,
+unido al sacro con una junta lumbar de 3 GDL. Se quitan los músculos del tronco
+y de los brazos: quedan los 23 de Gait2354 por pierna y el psoas (68 en total).
 
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg). Cambiar
-RUTA por la carpeta donde está el modelo original descargado de SimTK
-(spine-children, OS4 v2.1, Fullbody TLSpine):
+Necesita el paquete opensim y el .osim original de SimTK:
 
-  Niño (male), el que corresponde a P4 (masculino, Lerner Tabla 1):
     python scripts/modelo_6y_marcha.py RUTA/Male_06years_FullBody_TLSpine_OS4_v2.1.osim data/opensim_6y/Male_06years_marcha.osim
 
-  Niña (female):
-    python scripts/modelo_6y_marcha.py RUTA/Female_06years_FullBody_TLSpine_OS4_v2.1.osim data/opensim_6y/Female_06years_marcha.osim
-
-Los .osim de salida buscan las mallas por nombre en data/opensim_6y/Geometry/,
-así que la carpeta Geometry tiene que quedar junto a ellos.
-
-Parte del .osim real de SimTK (spine-children, OS4 v2.1, Fullbody TLSpine) y:
-  - deja igual la pelvis, el sacro y las dos piernas (cuerpos, juntas, masas,
-    inercias, geometría y los 23 músculos de Gait2354 por pierna);
-  - junta columna, costillas, esternón, abdomen, cabeza y brazos en un solo
-    cuerpo "torso" con la masa, el centro de masa y la inercia combinados de
-    esos cuerpos (calculados en la pose con todas las coordenadas en cero);
-  - une el torso al sacro con una junta lumbar de 3 GDL en la posición de la
-    junta L5-S1 original (lumbar_extension, lumbar_bending, lumbar_rotation);
-  - mantiene los 11 fascículos del psoas por lado; sus puntos en las lumbares
-    pasan al torso en la misma posición;
-  - quita los músculos del tronco, de los brazos y los actuadores de costillas
-    y hombros, y añade 3 actuadores de coordenada para la junta lumbar.
-
-Con la columna en cero el modelo nuevo da la misma masa, el mismo centro de
-masa, las mismas longitudes musculares y la misma dinámica inversa en las
-coordenadas de la pelvis y las piernas que el modelo completo.
-
-Uso (necesita el paquete opensim de Python, p. ej. `pip install opensim`):
-  python scripts/modelo_6y_marcha.py ENTRADA.osim SALIDA.osim
+Las mallas se buscan en data/opensim_6y/Geometry/.
 """
 
 import sys
