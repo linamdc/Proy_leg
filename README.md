@@ -110,18 +110,9 @@ python scripts/dinamica_inversa_6y.py        # tabla + gráficas en resultados/
 python scripts/dinamica_inversa_6y.py --ver crouch_exo   # ver la marcha con la fuerza del suelo y los torques de rodilla
 ```
 
-### Validación con el prototipo físico (bono)
+### Prototipo físico (bono)
 
-El prototipo es una pierna 1:2,8 (muslo y pierna de 10 cm) con servos MG995 en la cadera y la rodilla y un SG5010 en el tobillo. `validacion_prototipo.py` arma el modelo MuJoCo del prototipo con sus masas, centros de masa e inercias medidos, y un modelo del servo hecho con su hoja de datos. Con eso predice tres ensayos: la lectura de una báscula (masas y centros de masa), el escalón de rodilla con lastre, y las tres marchas en el aire (sano, crouch y crouch con exo). En cada una calcula el seguimiento, la latencia, el torque y la corriente. Además genera `firmware/marcha_prototipo/trayectorias.h` para el sketch.
-
-```bash
-python scripts/validacion_prototipo.py                     # tabla + resultados/validacion_prototipo_*.png + trayectorias.h
-python scripts/validacion_prototipo.py --ver crouch        # ver el prototipo simulado
-python scripts/video_a_angulos.py marcas_sano.csv data/prototipo/sano.csv --t0 3.47 --cero 0.5,1.5   # marcas de Tracker -> ángulos
-python scripts/validacion_prototipo.py --medido sano=data/prototipo/sano.csv   # comparar con lo medido
-```
-
-El sketch `firmware/marcha_prototipo/marcha_prototipo.ino` corre en un ESP32 (instala la librería **ESP32Servo** desde el gestor de librerías del IDE de Arduino) o en un Arduino (librería `Servo`, que ya viene incluida). Antes de usarlo, calibra `CENTRO_US` y `SIGNO` al inicio del archivo.
+El sketch `firmware/marcha_prototipo/marcha_prototipo.ino` hace que el prototipo de la pierna (servos en cadera, rodilla y tobillo, controlados por un ESP32) reproduzca las marchas sana, crouch y crouch con exo. Corre en un ESP32 (instala la librería **ESP32Servo** desde el gestor de librerías del IDE de Arduino) o en un Arduino (librería `Servo`, que ya viene incluida). Las conexiones, la calibración y los comandos están en [`README_BONO.md`](README_BONO.md).
 
 ### Modelos OpenSim de 6 años
 

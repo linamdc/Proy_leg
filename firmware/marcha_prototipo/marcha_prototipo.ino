@@ -1,7 +1,5 @@
 // Reproduce en el prototipo (cadera, rodilla y tobillo) las tres marchas de
-// scripts/validacion_prototipo.py y registra por serie lo mandado, para
-// compararlo con la simulación. Funciona en ESP32 (librería ESP32Servo) y en
-// Arduino UNO/Nano/Mega (librería Servo).
+// trayectorias.h y registra por serie lo mandado
 //
 // Comandos por el monitor serie (115200 baud, fin de línea "Nueva línea"):
 //   1 = sano    2 = crouch    3 = crouch_exo_mejora
@@ -13,12 +11,6 @@
 //   a j grados ángulo articular a la junta j con la calibración actual
 //   z          pose cero (las tres juntas a 0°)
 //   ?          imprime la calibración actual para copiarla al código
-//
-// Salida (CSV): t_ms,fase,cadera,rodilla,tobillo[,pot_cadera,pot_rodilla,pot_tobillo][,corriente_A]
-// en grados articulares (flexión / dorsiflexión positivas, como en Python).
-// En cada inicio de ciclo imprime "#ciclo" y cambia el LED: grabar el LED en el
-// video sirve para sincronizar (t_s = 0 al inicio de un ciclo).
-//
 // trayectorias.h lo GENERA validacion_prototipo.py: no editarlo a mano.
 
 #include "trayectorias.h"
@@ -28,47 +20,33 @@
 #include <Servo.h>
 #endif
 
-// ---------- Configuración (CALIBRAR con el prototipo) ----------
-// Pines de señal de los servos: cadera, rodilla, tobillo
+//CALIBRAR con el prototipo
+// Pines de señal de los servos: cadera, rodilla, tobillo (respectivamente)
 #ifdef ESP32
-const int PIN_SERVO[3] = {18, 19, 23};   // 21 y 22 quedan libres para el I2C del INA219
+const int PIN_SERVO[3] = {18, 19, 23};
 const int PIN_LED = 2;
 #else
 const int PIN_SERVO[3] = {9, 10, 12};
 const int PIN_LED = LED_BUILTIN;
 #endif
-// Pulso (µs) que deja cada junta en 0° articular (pierna recta, pie a 90°)
+// Pulso (µs) que deja cada junta en 0° articular (pierna recta, pie a 90°) 
+// No es necesario cambiar este valor dado que ya esta probado
 int CENTRO_US[3] = {1500, 500, 2000};
 // +1 o -1 según cómo quedó montado cada servo (que + sea flexión/dorsiflexión)
 int SIGNO[3] = {+1, +1, +1};
-const float US_POR_GRADO = 2000.0 / 180.0;  // 500–2500 µs ≈ 180° (verificar)
+const float US_POR_GRADO = 2000.0 / 180.0; 
 const int US_MIN = 500, US_MAX = 2500;
-const uint8_t N_CICLOS = 5;          // ciclos por ensayo
-const uint32_t PERIODO_LOG_MS = 10;  // 100 Hz de registro
+const uint8_t N_CICLOS = 5; // ciclos de marcha por ensayo
+const uint32_t PERIODO_LOG_MS = 10;  
 
-// Opcional: leer el potenciómetro interno de cada servo (soldar un cable al
-// cursor del potenciómetro) para medir el ángulo real sin video.
-// #define LEER_POT
-#ifdef LEER_POT
-#ifdef ESP32
-const int PIN_POT[3] = {34, 35, 32};
-#else
-const int PIN_POT[3] = {A0, A1, A2};
-#endif
-#endif
-// Opcional: corriente total de los servos con un INA219 (librería Adafruit_INA219)
-// #define USAR_INA219
-#ifdef USAR_INA219
-#include <Adafruit_INA219.h>
-Adafruit_INA219 ina219;
-#endif
-
+// ---------- Estado ----------
 Servo servos[3];
-int caso = -1;              // -1 = quieto, 0..N_CASOS-1 = marcha, 99 = escalón
-uint32_t t_inicio = 0, t_log = 0;
-uint8_t ciclo_actual = 0;
-bool led = false;
+int caso = -1;              
+uint32_t t_inicio = 0, t_log = 0;  
+uint8_t ciclo_actual = 0;   
+bool led = false;        
 
+// Manda los ángulos articulares (°) a los tres servos. Saturación en US_MIN..US_MAX para no forzar el servo contra su tope mecánico.
 void escribirAngulos(const float ang[3]) {
   for (int j = 0; j < 3; j++) {
     int us = CENTRO_US[j] + SIGNO[j] * ang[j] * US_POR_GRADO;
@@ -76,11 +54,11 @@ void escribirAngulos(const float ang[3]) {
   }
 }
 
-// Ángulo (°) de la trayectoria del caso c en la fase 0–1 (interpolación lineal)
+// Ángulo (°) de la trayectoria
 void angulosEnFase(int c, float fase, float ang[3]) {
   float x = fase * N_PUNTOS;
   int i0 = (int)x % N_PUNTOS, i1 = (i0 + 1) % N_PUNTOS;
-  float a = x - (int)x;
+  float a = x - (int)x;   
   for (int j = 0; j < 3; j++) {
     int16_t v0 = pgm_read_word(&TRAY[c][i0][j]);
     int16_t v1 = pgm_read_word(&TRAY[c][i1][j]);
@@ -88,7 +66,7 @@ void angulosEnFase(int c, float fase, float ang[3]) {
   }
 }
 
-// Lleva la pierna despacio (2 s) de su pose actual a la pose 'destino'
+// Lleva la pierna despacio (2 s) de su pose actual a la pose 'destino'.
 float pose[3] = {0, 0, 0};
 void irA(const float destino[3]) {
   float inicio[3] = {pose[0], pose[1], pose[2]};
@@ -101,6 +79,7 @@ void irA(const float destino[3]) {
   for (int j = 0; j < 3; j++) pose[j] = destino[j];
 }
 
+// Imprime una fila CSV con tiempo, fase y ángulos mandados
 void registrar(uint32_t t, float fase, const float ang[3]) {
   Serial.print(t); Serial.print(','); Serial.print(fase, 3);
   for (int j = 0; j < 3; j++) { Serial.print(','); Serial.print(ang[j], 1); }
@@ -113,6 +92,8 @@ void registrar(uint32_t t, float fase, const float ang[3]) {
   Serial.println();
 }
 
+// Prepara un ensayo (c = caso de marcha, o 99 = escalón): lleva la pierna a
+// la primera pose, espera 1 s quieta e imprime el encabezado del CSV.
 void empezar(int c) {
   float primera[3];
   if (c == 99) { primera[0] = primera[1] = primera[2] = 0; }
@@ -136,8 +117,6 @@ void empezar(int c) {
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_LED, OUTPUT);
-  // Un servo a la vez: si los tres saltan juntos al encender, el pico de
-  // corriente puede reiniciar la placa (sobre todo alimentando por USB).
   for (int j = 0; j < 3; j++) {
 #ifdef ESP32
     servos[j].setPeriodHertz(50);
@@ -153,6 +132,7 @@ void setup() {
   Serial.println("# 1=sano 2=crouch 3=crouch_exo_mejora e=escalon 0=parar | p/c/s/a/z/? calibrar");
 }
 
+// Imprime CENTRO_US y SIGNO
 void imprimirCalibracion() {
   Serial.print("int CENTRO_US[3] = {");
   for (int j = 0; j < 3; j++) { Serial.print(CENTRO_US[j]); Serial.print(j < 2 ? ", " : "};\n"); }
@@ -163,9 +143,9 @@ void imprimirCalibracion() {
 void comando(String linea) {
   linea.trim();
   if (linea.length() == 0) return;
-  char k = linea.charAt(0);
-  int j = -1;
-  float valor = 0;
+  char k = linea.charAt(0);   // letra del comando
+  int j = -1;                 // junta (0 cadera, 1 rodilla, 2 tobillo)
+  float valor = 0;            // µs o grados, según el comando
   if (linea.length() > 2) {
     String resto = linea.substring(1);
     resto.trim();
@@ -198,7 +178,7 @@ void comando(String linea) {
 
 void loop() {
   if (Serial.available()) comando(Serial.readStringUntil('\n'));
-  if (caso < 0) return;
+  if (caso < 0) return;     // quieto: los servos mantienen la última pose
 
   uint32_t ahora = millis(), t = ahora - t_inicio;
   float ang[3], fase;
@@ -209,10 +189,10 @@ void loop() {
     if (t >= 1500) { caso = -1; Serial.println("# fin"); }
     digitalWrite(PIN_LED, t >= 500);      // LED encendido = escalón mandado
   } else {
-    uint32_t T = PERIODO_MS[caso];
-    uint8_t n = t / T;
+    uint32_t T = PERIODO_MS[caso];        // zancada del prototipo (ms)
+    uint8_t n = t / T;                    // número de ciclo
     if (n >= N_CICLOS) { caso = -1; Serial.println("# fin"); return; }
-    if (n != ciclo_actual) {
+    if (n != ciclo_actual) {              // empieza un ciclo: marca para el video
       ciclo_actual = n;
       led = !led;
       digitalWrite(PIN_LED, led);

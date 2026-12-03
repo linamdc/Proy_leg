@@ -1,8 +1,5 @@
 // GENERADO por scripts/validacion_prototipo.py: no editar a mano.
-// Servos a 4.8 V. Ángulos articulares en décimas de grado:
 // TOBILLO FIJO en 0° (--tobillo-fijo).
-// cadera y rodilla en flexión positiva, tobillo en dorsiflexión positiva.
-// Fila k = fase k/N del ciclo; columnas = cadera, rodilla, tobillo.
 #pragma once
 #include <Arduino.h>
 
