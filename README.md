@@ -56,6 +56,11 @@ python scripts/marcha_musculos_6y.py --ver encendido
 
 ## Cómo se llegó a la versión final
 
+### Prototipo físico (bono)
+
+El sketch `firmware/marcha_prototipo/marcha_prototipo.ino` hace que el prototipo de la pierna (servos en cadera, rodilla y tobillo, controlados por un ESP32) reproduzca las marchas sana, crouch y crouch con exo. Corre en un ESP32 (instala la librería **ESP32Servo** desde el gestor de librerías del IDE de Arduino) o en un Arduino (librería `Servo`, que ya viene incluida). Las conexiones, la calibración y los comandos están en [`README_BONO.md`](README_BONO.md).
+
+### Modelos OpenSim de 6 años
 El proyecto pasó por cuatro etapas. Lo de las primeras quedó con el prefijo `old_` para que se vea el proceso; sigue funcionando, pero los resultados finales no salen de ahí.
 
 1. **Pierna MyoLeg escalada** (`old_modelo_nino.py`, `old_prueba_poplitea.py`, `old_exportar_pierna.py`, `old_mover_pierna.py`, `old_marcha.py`, `modelos/old_pierna_nino/`). Se escaló el modelo adulto de MyoSuite al tamaño de P4, se calibró la fuerza con McKay et al. 2017 y se modelaron escenarios de acortamiento de isquiotibiales con la prueba del ángulo poplíteo. Problemas: el niño seguía teniendo proporciones y brazos de momento de adulto, y era una sola pierna con la pelvis fija ("caminaba en el aire").
