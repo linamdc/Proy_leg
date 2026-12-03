@@ -1,71 +1,17 @@
-"""
-Modelo MyoLeg escalado a un niño de 5 años: versión sana y con parálisis cerebral.
+"""VERSIÓN ANTERIOR (etapa 1). Modelo del niño a partir de MyoLeg (adulto),
+escalado al tamaño de P4 (1,15 m, 20,6 kg). La fuerza del niño sano se calibra
+con McKay et al. 2017; para la PC el cuádriceps se baja a 0,69 N·m/kg y los
+isquiotibiales se acortan hasta el ángulo poplíteo de cada escenario
+(sin_acortamiento, moderado, severo; supuestos, Lerner no lo reporta).
 
-Ver la pierna en MuJoCo (pose de la prueba del ángulo poplíteo). Copiar y
-pegar en la terminal, desde la carpeta del repo (Proy_leg):
+Se dejó de usar porque al escalar un adulto las proporciones, los brazos de
+momento y la fuerza siguen siendo de adulto, y era una sola pierna con la pelvis
+fija. Se pasó al modelo pediátrico de 6 años (modelo_6y_marcha.py).
 
-  Niño sano:
-    python scripts/old_modelo_nino.py --ver sano
+    python scripts/old_modelo_nino.py                                # tabla
+    python scripts/old_modelo_nino.py --ver pc --escenario severo    # visor
 
-  PC sin acortamiento:
-    python scripts/old_modelo_nino.py --ver pc --escenario sin_acortamiento
-
-  PC moderado:
-    python scripts/old_modelo_nino.py --ver pc --escenario moderado
-
-  PC severo:
-    python scripts/old_modelo_nino.py --ver pc --escenario severo
-
-  Tabla con todas las versiones:
-    python scripts/old_modelo_nino.py
-
-Las dos versiones tienen el tamaño del participante P4 de Lerner et al. 2017
-(1,15 m; 20,6 kg), así que la única diferencia entre ellas es la patología.
-
-Escalado uniforme del adulto (MyoLeg, ~1,69 m y ~75 kg):
-  longitudes          x  s_L = 1,15 / estatura del modelo
-  masas               x  s_M = 20,6 / masa del modelo
-  inercias            x  s_M * s_L^2
-  fuerza muscular     x  s_M^(2/3)   (fuerza ∝ área de sección ∝ masa^(2/3))
-  rango de longitudes de los músculos (lengthrange)  x  s_L
-
-Calibración de la fuerza del niño sano:
-  El adulto escalado queda con fuerza de adulto, así que se reduce la fuerza
-  máxima del cuádriceps y de los isquiotibiales hasta los torques isométricos
-  de McKay et al. 2017 (Tabla e-1, niños de 3 a 9 años): extensores 34,9 N·m
-  y flexores 27,0 N·m, normalizados por la masa de P4 (≈ 1,7 y 1,3 N·m/kg).
-  Senden no midió fuerza. El grupo es amplio y la fuerza en niños depende de
-  la estatura, así que para un niño de 5 años es más un techo que un valor exacto.
-
-Calibración con la prueba del ángulo poplíteo (cadera a 90°):
-  El torque del examinador se ajusta para que el niño sano, con los
-  isquiotibiales sin alterar, dé el ángulo poplíteo de Senden (14°, grupo de
-  3 a 6 años). Con ese mismo torque se busca, para cada escenario de PC, el
-  acortamiento de los isquiotibiales que da el ángulo poplíteo del escenario.
-
-Versión "pc" (diplejía espástica, GMFCS II, marcha agachada), en ambas piernas:
-  - Debilidad del cuádriceps: su fuerza se reduce hasta que el torque extensor
-    isométrico máximo de la rodilla sea 0,69 N·m/kg (P4, Lerner Tabla 1).
-  - Acortamiento de isquiotibiales y contractura en flexión de la rodilla:
-    Lerner no los reporta para P4, así que son supuestos por escenario
-    (ESCENARIOS_PC). Referencia: ángulo poplíteo medio de 31° (0–60°) en
-    jóvenes con PC, mayor en GMFCS más altos (Cloodt et al. 2021).
-  La espasticidad (MAS 1+ en la pierna más afectada y 1 en la menos afectada,
-  Lerner Tabla 1) depende de la velocidad de estiramiento, así que no es una
-  propiedad del modelo: va en el controlador como reflejo de estiramiento.
-
-Limitación: la rodilla del modelo va de 0° a 120°, así que no reproduce los
-4–5° de hiperextensión ni los 145–148° de flexión pasiva del niño sano
-(McKay Tabla e-4, Senden).
-
-Uso como módulo:
-  from old_modelo_nino import cargar_nino, spec_nino
-  model, data = cargar_nino("sano")
-  model, data = cargar_nino("pc", "moderado")   # sin_acortamiento | moderado | severo
-  spec = spec_nino("pc", "severo")              # MjSpec editable, p. ej. para el exoesqueleto
-
-Uso directo:
-  ver los comandos al inicio de este archivo
+Desde otro script: from old_modelo_nino import cargar_nino, spec_nino
 """
 
 import argparse

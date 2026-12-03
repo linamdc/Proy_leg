@@ -1,44 +1,16 @@
-"""
-Resultados del proyecto en cuatro figuras (resultados/), una por pregunta.
-El perfil que se recomienda es el CORRECTIVO (musculos_6y.perfil_correctivo):
-sigue la demanda de la rodilla al comienzo del apoyo, nunca baja de 0,15 N·m/kg
-en el resto del apoyo (para extender la rodilla), es cero en la oscilación
-temprana y sube a 0,05 N·m/kg en la oscilación tardía.
+"""Figuras del informe (en resultados/). El perfil recomendado es el correctivo
+(musculos_6y.perfil_correctivo).
 
-  1. EL PROBLEMA (fig1_problema.png): ¿en qué se diferencia la rodilla de un
-     niño con marcha agachada de la de un niño sano?
-       a) ángulo de rodilla en el ciclo: sano (Senden), P4 (Lerner) y C8 (Steele);
-       b) momento neto de rodilla: sano y P4 medidos, C8 por dinámica inversa.
+  fig1_problema              rodilla y momento: sano, P4 y C8
+  fig2_solucion              torque del exo, torque y potencia biológicos de C8 con cada perfil
+  fig3_sensores              FSR, encoder y máquina de estados sobre la marcha medida de C8
+  fig4_postura               simulación con músculos: cuánto extiende la rodilla cada perfil
+  fig5_teoria_vs_simulacion  lo que logra el exo frente a lo esperado (perfil
+                             teórico, niño sano, Lerner y un modelo de resorte)
 
-  2. EL ESFUERZO (fig2_solucion.png): ¿cuánto le quita el exoesqueleto a la
-     rodilla de C8 con cada perfil de torque (con la misma marcha)?
-       a) torque del exo: perfil de Lerner (casi constante en el apoyo), el que
-          sigue la demanda (50 % del momento extensor) y el CORRECTIVO, sobre
-          el momento neto;
-       b) torque biológico de rodilla (neto - exo) sin exo y con cada perfil;
-       c) potencia biológica de rodilla.
-     Con la masa del exo incluida (1,0 kg por pierna).
+    python scripts/resultados_proyecto.py
 
-  3. LOS SENSORES Y EL CONTROL (fig3_sensores.png): ¿detectan los sensores del
-     dispositivo las fases a tiempo para aplicar ese perfil? Tres zancadas de
-     C8 simuladas a 500 Hz:
-       a) FSR de la plantilla (bajo la planta: talón, antepié y dedos; aquí su
-          suma, que es la fuerza vertical medida de C8), con ruido, y el umbral
-          de apoyo;
-       b) encoder de la rodilla (14 bits, dentro del motor AK60-6): ángulo;
-       c) velocidad de la rodilla derivada del encoder, con el umbral que
-          detecta la oscilación tardía;
-       d) fase detectada por la máquina de estados frente a la real, y el
-          torque que manda el controlador (perfil correctivo, con 20 ms de
-          latencia) frente al perfil ideal.
-
-  4. LA CORRECCIÓN (fig4_postura.png): ¿extiende el exo la rodilla? Simulación
-     con músculos (marcha_musculos_6y.py): la misma orden muscular con el exo
-     apagado y encendido con cada perfil, para tres niveles de control del niño.
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/resultados_proyecto.py
+Tarda unos minutos porque corre las simulaciones con músculos.
 """
 
 from pathlib import Path
@@ -49,6 +21,8 @@ import numpy as np
 import dinamica_inversa_6y as di
 import marcha_6y as m6
 import musculos_6y as mu
+from controlador_exo import (BITS_ENCODER, FRECUENCIA, LATENCIA, RUIDO_FSR, UMBRAL_APOYO,
+                             UMBRAL_EXTENSION, MaquinaEstados)
 
 RESULTADOS = Path(__file__).resolve().parents[1] / "resultados"
 G = 9.81
@@ -56,18 +30,14 @@ G = 9.81
 # Los perfiles del exo (propuesto y correctivo) y sus parámetros están en
 # musculos_6y.py (perfil_propuesto, perfil_correctivo).
 
-# Sensores y control (sección 4 y 5 del documento)
-FRECUENCIA = 500                 # Hz, controlador
-LATENCIA = 0.020                 # s, del evento al cambio de torque (requerimiento ≤ 20 ms)
-RUIDO_FSR = 0.02                 # pesos corporales (desvío estándar)
-UMBRAL_APOYO = (0.10, 0.05)      # pesos corporales: entra / sale (histéresis)
-BITS_ENCODER = 14
-UMBRAL_EXTENSION = 150.0         # °/s de extensión que marcan la oscilación tardía
+# Sensores y control (sección 4 y 5 del documento): constantes y máquina de
+# estados en controlador_exo.py (la misma que usa la simulación en lazo cerrado).
 ZANCADAS = 3
 
 TINTA, SUAVE, REJILLA = "#3d3d3a", "#73726c", "#e6e5e0"
 C_SANO, C_P4, C_C8 = "#8a8983", "#eb6834", "#2a78d6"
 C_SIN, C_LERNER, C_PROP, C_CORR = "#2a78d6", "#eb6834", "#1a9e5c", "#7b3fbf"
+C_CORR_RELOJ = "#b79ce0"          # correctivo mandado por reloj (sin sensores), más claro
 
 
 def estilo(ax, titulo, xlabel, ylabel):
@@ -230,51 +200,17 @@ def sensores(D, semilla=1):
     fsr_real = np.interp(p, f["pct"], np.nan_to_num(f["fuerza_arriba_r"]), period=100) / G
     fsr_real = np.where(p < desp, fsr_real, 0.0)
     ang_real = -np.interp(p, curvas["pct"], curvas["knee_angle_r"], period=100)     # flexión, °
-    # sensores
-    fsr = np.maximum(fsr_real + rng.normal(0, RUIDO_FSR, t.size), 0)
-    paso = 360.0 / 2**BITS_ENCODER
-    enc = np.round(ang_real / paso) * paso
-    # velocidad: derivada del encoder con un filtro de media móvil de 10 ms. La
-    # marcha es periódica: se extiende la señal por los dos lados para que el
-    # filtro no invente picos en los bordes.
-    n = int(0.010 * FRECUENCIA)
-    extendida = np.concatenate([enc[-n:], enc, enc[:n]])
-    vel = np.gradient(np.convolve(extendida, np.ones(n) / n, mode="same"), 1 / FRECUENCIA)[n:-n]   # °/s, + = flexiona
-
+    # sensores y controlador (controlador_exo.py), muestra a muestra y causal;
     # perfil correctivo en función del avance dentro del apoyo (0..1)
     pr = D["corr"]
     ap = pr["pct"] < desp
-    perfil_s = pr["pct"][ap] / desp
-    perfil_tau = pr["exo"][ap]
-
-    # máquina de estados: APOYO / OSC_TEMPRANA / OSC_TARDIA
-    estado, fase_det, cmd = "OSC_TARDIA", [], []
-    t_contacto, apoyo_est = None, desp / 100 * z          # duración estimada del apoyo
-    t_tardia, tardia_dur = 0.0, (100 - mu.OSC_TARDIA) / 100 * z   # duración estimada de la oscilación tardía
-    pico_visto = False
+    ctrl = MaquinaEstados(pr["pct"][ap] / desp, pr["exo"][ap], apoyo_est=desp / 100 * z,
+                          tardia_dur=(100 - mu.OSC_TARDIA) / 100 * z, nivel_final=mu.NIVEL_FINAL * M, rng=rng)
+    fsr, enc, vel, fase_det, cmd = [], [], [], [], []
     for i in range(t.size):
-        if estado != "APOYO" and fsr[i] > UMBRAL_APOYO[0]:
-            estado, t_contacto = "APOYO", t[i]
-        elif estado == "APOYO" and fsr[i] < UMBRAL_APOYO[1]:
-            apoyo_est = 0.5 * apoyo_est + 0.5 * (t[i] - t_contacto)   # se adapta a cada niño
-            estado, pico_visto = "OSC_TEMPRANA", False
-        elif estado == "OSC_TEMPRANA":
-            if vel[i] < 0:
-                pico_visto = True                      # la rodilla ya empezó a extenderse
-            if pico_visto and -vel[i] > UMBRAL_EXTENSION:
-                estado, t_tardia = "OSC_TARDIA", t[i]
-        fase_det.append(estado)
-        if estado == "APOYO":
-            s = (t[i] - t_contacto) / apoyo_est
-            cmd.append(np.interp(s, perfil_s, perfil_tau, right=0.0))
-        elif estado == "OSC_TARDIA" and t_contacto is not None:
-            # rampa pequeña para llegar al contacto con la rodilla más extendida
-            cmd.append(min(1.0, (t[i] - t_tardia) / tardia_dur) * mu.NIVEL_FINAL * M)
-        else:
-            cmd.append(0.0)                            # oscilación temprana: modo libre
-    cmd = np.array(cmd)
-    retraso = int(LATENCIA * FRECUENCIA)
-    cmd = np.concatenate([np.zeros(retraso), cmd[:-retraso]])
+        cmd.append(ctrl.actualizar(t[i], fsr_real[i], ang_real[i]))
+        fsr.append(ctrl.fsr), enc.append(ctrl.enc), vel.append(ctrl.vel), fase_det.append(ctrl.estado)
+    fsr, enc, vel, cmd = map(np.array, (fsr, enc, vel, cmd))
     ideal = np.interp(p, pr["pct"], pr["exo"], period=100)
 
     # fases reales y errores de detección
@@ -340,13 +276,18 @@ def figura_sensores(D):
 
 def figura_postura():
     import marcha_musculos_6y as mm
-    perfiles = (("exo, sigue la demanda", "exo propuesto", C_PROP), ("exo, perfil de Lerner", "exo Lerner", C_LERNER),
-                ("exo, perfil CORRECTIVO", "exo correctivo", C_CORR))
+    # (nombre, perfil, control, color): "reloj" = el perfil según el % del ciclo
+    # medido; "sensores" = LAZO CERRADO, la máquina de estados lee los FSR y el
+    # encoder del modelo (controlador_exo.py), como el dispositivo real
+    perfiles = (("exo, sigue la demanda", "exo propuesto", "reloj", C_PROP),
+                ("exo, perfil de Lerner", "exo Lerner", "reloj", C_LERNER),
+                ("exo CORRECTIVO, por reloj", "exo correctivo", "reloj", C_CORR_RELOJ),
+                ("exo CORRECTIVO, lazo cerrado (sensores)", "exo correctivo", "sensores", C_CORR))
     res = {}
     for rig in mm.RIGIDECES:
         res[(rig, None)] = mm.correr(False, rig)
-        for _, perfil, _ in perfiles:
-            res[(rig, perfil)] = mm.correr(True, rig, perfil)
+        for nombre, perfil, control, _ in perfiles:
+            res[(rig, nombre)] = mm.correr(True, rig, perfil, control=control)
 
     fig, (a, b) = plt.subplots(1, 2, figsize=(15, 4.8), gridspec_kw=dict(width_ratios=[1.3, 1]))
     rig = mm.RIGIDECES[1]                       # control intermedio: el que mejor reproduce a C8
@@ -355,28 +296,30 @@ def figura_postura():
     x = np.arange(101)
     a.plot(x, mm.por_ciclo(base, "rod_ref"), color=SUAVE, ls=":", lw=1.6, label=f"{m6.NINO_CROUCH} medido")
     a.plot(x, mm.por_ciclo(base, "rod"), color=C_SIN, lw=2.2, label="simulado, exo apagado")
-    for nombre, perfil, col in perfiles:
-        a.plot(x, mm.por_ciclo(res[(rig, perfil)], "rod"), color=col, lw=2.8 if "CORRECTIVO" in nombre else 2,
+    for nombre, perfil, control, col in perfiles:
+        if nombre.endswith("por reloj"):
+            continue                                # en a) solo el correctivo en lazo cerrado
+        a.plot(x, mm.por_ciclo(res[(rig, nombre)], "rod"), color=col, lw=2.8 if "CORRECTIVO" in nombre else 2,
                label=f"simulado, {nombre}")
     estilo(a, f"a) Flexión de rodilla con los mismos músculos (control intermedio, reflejo x{rig})",
            "Ciclo de marcha (%)", "Flexión de rodilla (°)")
     a.legend(frameon=False, fontsize=8)
 
-    ancho = 0.25
+    ancho = 0.2
     etiquetas = {mm.RIGIDECES[0]: "control blando", mm.RIGIDECES[1]: "intermedio", mm.RIGIDECES[-1]: "control rígido"}
     print("\nCORRECCIÓN DE LA POSTURA (simulación con músculos): extensión de rodilla a mitad del apoyo (15–50 %)")
-    for k, (nombre, perfil, col) in enumerate(perfiles):
+    for k, (nombre, perfil, control, col) in enumerate(perfiles):
         valores = []
         for rig in mm.RIGIDECES:
-            a0, e = res[(rig, None)], res[(rig, perfil)]
-            ok = a0["ok"] and e["ok"] and mm.resumen(e)["error"] < 15      # descarta corridas que se descontrolan
+            a0, e = res[(rig, None)], res[(rig, nombre)]
+            ok = a0["ok"] and e["ok"] and mm.resumen(e)["error"] <= mm.ERROR_MAXIMO   # descarta las que se descontrolan
             valores.append(mm.resumen(a0)["rod_medio"] - mm.resumen(e)["rod_medio"] if ok else np.nan)
-        pos = np.arange(len(mm.RIGIDECES)) + (k - 1) * ancho
+        pos = np.arange(len(mm.RIGIDECES)) + (k - 1.5) * ancho
         b.bar(pos, np.nan_to_num(valores), ancho, color=col, label=nombre)
         for p_, v in zip(pos, valores):
-            b.text(p_, (0 if np.isnan(v) else v) + 0.2, "no\nestable" if np.isnan(v) else f"{v:+.1f}°",
-                   ha="center", va="bottom", fontsize=8, color=TINTA)
-        print(f"  {nombre:<24}" + "  ".join(f"{etiquetas[r]}: " + ("no estable" if np.isnan(v) else f"{v:+.1f}°")
+            b.text(p_, (0 if np.isnan(v) else v) + 0.2, "inestable" if np.isnan(v) else f"{v:+.1f}°",
+                   ha="center", va="bottom", fontsize=8, color=TINTA, rotation=90 if np.isnan(v) else 0)
+        print(f"  {nombre:<40}" + "  ".join(f"{etiquetas[r]}: " + ("no estable" if np.isnan(v) else f"{v:+.1f}°")
                                              for r, v in zip(mm.RIGIDECES, valores)))
     b.axhline(m6.MEJORA_EXTENSION, color=TINTA, ls="--", lw=1, label=f"medido por Lerner con su exo (+{m6.MEJORA_EXTENSION:.0f}°)")
     b.set_xticks(np.arange(len(mm.RIGIDECES)), [f"{etiquetas[r]}\n(reflejo x{r})" for r in mm.RIGIDECES])
@@ -388,6 +331,120 @@ def figura_postura():
     fig.savefig(RESULTADOS / "fig4_postura.png", dpi=160)
 
 
+# ----------------------------------------------------------------------------
+# Figura 5: lo que logra el exo frente a lo que debería lograr en teoría
+# ----------------------------------------------------------------------------
+
+MEDIO = (15, 50)          # % del ciclo: mitad del apoyo, la misma ventana de marcha_musculos_6y.resumen
+
+
+def media_medio(pct, y):
+    m = (pct > MEDIO[0]) & (pct < MEDIO[1])
+    return float(np.mean(y[m]))
+
+
+def figura_teoria(D):
+    """Tres comparaciones teoría vs simulación (perfil correctivo, lazo cerrado):
+      a) TORQUE: el perfil teórico (calculado de la demanda por dinámica
+         inversa) frente al que el motor entrega en la simulación con sensores;
+      b) POSTURA: la rodilla simulada con exo frente al objetivo (niño sano) y
+         a lo que se esperaría según lo medido por Lerner (+12° en el apoyo);
+      c) EXTENSIÓN a mitad del apoyo: modelo teórico de resorte (Δθ = τ/K, con
+         K la rigidez del control de la rodilla) frente a la simulación y a
+         Lerner. El resorte ignora la rigidez de los músculos y el acople con
+         cadera y tobillo: es una estimación de primer orden."""
+    import marcha_musculos_6y as mm
+    M = D["M"]
+    rigs = mm.RIGIDECES[1:]                       # intermedio y rígido (el blando no es confiable)
+    res = {}
+    for rig in rigs:
+        res[(rig, "apagado")] = mm.correr(False, rig)
+        res[(rig, "LC")] = mm.correr(True, rig, "exo correctivo", control="sensores")
+    rig = mm.RIGIDECES[1]
+    base, lc = res[(rig, "apagado")], res[(rig, "LC")]
+    x = np.arange(101)
+
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(18, 5.2), gridspec_kw=dict(width_ratios=[1, 1.1, 0.9]))
+
+    # a) torque teórico vs entregado
+    apoyo(a, D["despegue"])
+    a.plot(D["apagado"]["pct"], D["apagado"]["neto"] / M, color=SUAVE, lw=1.2, ls=":",
+           label="demanda de la rodilla (dinámica inversa)")
+    a.plot(D["corr"]["pct"], D["corr"]["exo"] / M, color=TINTA, lw=2, ls="--", label="TEORÍA: perfil correctivo ideal")
+    entregado = mm.por_ciclo(lc, "exo") / M
+    a.plot(x, entregado, color=C_CORR, lw=2.6, label="SIMULACIÓN: torque entregado\n(lazo cerrado con sensores)")
+    teo_101 = a_101(D["corr"]["pct"], D["corr"]["exo"] / M)
+    rms = np.sqrt(np.mean((entregado - teo_101) ** 2))
+    a.text(0.98, 0.04, f"diferencia RMS {rms:.3f} N·m/kg\n(latencia, detección de fase)", transform=a.transAxes,
+           ha="right", fontsize=8.5, color=SUAVE)
+    estilo(a, "a) Torque del exo: teoría vs entregado", "Ciclo de marcha (%)", "N·m/kg, + = extensor")
+    a.legend(frameon=False, fontsize=8, loc="upper right")
+
+    # b) postura: objetivo, esperado y simulado
+    apoyo(b, D["despegue"])
+    sano = a_101(D["senden"]["pct"], D["senden"]["rodilla_r"])
+    medido = mm.por_ciclo(base, "rod_ref")
+    campana = np.where(x < D["despegue"], np.sin(np.pi * x / D["despegue"]) ** 2, 0.0)
+    esperado = medido - m6.MEJORA_EXTENSION * campana
+    b.plot(x, sano, color=C_SANO, lw=2.2, label="OBJETIVO: niño sano (Senden)")
+    b.plot(x, medido, color=SUAVE, lw=1.4, ls=":", label=f"{m6.NINO_CROUCH} medido (sin exo)")
+    b.plot(x, mm.por_ciclo(base, "rod"), color=C_SIN, lw=2, label=f"{m6.NINO_CROUCH} simulado, exo apagado")
+    b.plot(x, esperado, color=C_LERNER, lw=2, ls="--", label=f"ESPERADO según Lerner (+{m6.MEJORA_EXTENSION:.0f}°)")
+    b.plot(x, mm.por_ciclo(lc, "rod"), color=C_CORR, lw=2.6, label="SIMULADO con exo (lazo cerrado)")
+    # cuánto de la distancia al niño sano cierra cada uno, a mitad del apoyo
+    brecha = media_medio(x, medido) - media_medio(x, sano)
+    ganancia_sim = media_medio(x, mm.por_ciclo(base, "rod")) - media_medio(x, mm.por_ciclo(lc, "rod"))
+    ganancia_ler = media_medio(x, medido) - media_medio(x, esperado)
+    b.text(0.02, 0.04, f"distancia al niño sano a mitad del apoyo: {brecha:.0f}°\n"
+           f"el exo simulado cierra {ganancia_sim:.1f}° ({ganancia_sim / brecha:.0%}); "
+           f"Lerner, {ganancia_ler:.1f}° ({ganancia_ler / brecha:.0%})",
+           transform=b.transAxes, fontsize=8.5, color=TINTA, va="bottom")
+    estilo(b, f"b) Rodilla: simulado vs esperado vs objetivo (reflejo x{rig})", "Ciclo de marcha (%)",
+           "Flexión de rodilla (°)")
+    b.legend(frameon=False, fontsize=8, loc="upper left")
+
+    # c) extensión a mitad del apoyo: resorte vs simulación vs Lerner
+    k_rod = mm.REFLEJO["knee_angle"][0]
+    filas = []
+    for rig in rigs:
+        ap, e = res[(rig, "apagado")], res[(rig, "LC")]
+        tau = media_medio(e["pct"], e["exo"])
+        teoria = np.degrees(tau / (k_rod * rig))
+        sim = mm.resumen(ap)["rod_medio"] - mm.resumen(e)["rod_medio"]
+        filas.append((rig, tau, k_rod * rig, teoria, sim))
+    # Lerner: +12° de pico; con la misma métrica (media a mitad del apoyo) es menos
+    lerner_medio = media_medio(x, m6.MEJORA_EXTENSION * campana)
+    ancho = 0.27
+    pos = np.arange(len(rigs))
+    for k, (nombre, valores, col) in enumerate((
+            ("TEORÍA: resorte, Δθ = τ / K", [f[3] for f in filas], TINTA),
+            ("SIMULACIÓN (músculos + lazo cerrado)", [f[4] for f in filas], C_CORR),
+            (f"Lerner, medido en niños (+{m6.MEJORA_EXTENSION:.0f}° de pico)", [lerner_medio] * len(rigs),
+             C_LERNER))):
+        p_ = pos + (k - 1) * ancho
+        c.bar(p_, valores, ancho, color=col, label=nombre, alpha=0.85 if k == 2 else 1)
+        for xx, v in zip(p_, valores):
+            c.text(xx, v + 0.2, f"+{v:.1f}°", ha="center", va="bottom", fontsize=8.5, color=TINTA)
+    c.set_xticks(pos, [f"{'intermedio' if r == mm.RIGIDECES[1] else 'rígido'} (x{r})\n"
+                       f"τ = {t:.1f} N·m, K = {kk:.0f} N·m/rad" for r, t, kk, _, _ in filas])
+    estilo(c, "c) Extensión media a mitad del apoyo (15–50 %)", "", "Extensión de rodilla (°), + = más recta")
+    c.legend(frameon=False, fontsize=8, loc="upper right")
+    c.set_ylim(0, m6.MEJORA_EXTENSION * 1.35)
+
+    fig.suptitle("Teoría vs simulación: lo que el exo correctivo logra frente a lo que debería lograr "
+                 f"({m6.NINO_CROUCH}, cuádriceps débil)", color=TINTA, fontsize=13, x=0.01, ha="left")
+    fig.tight_layout()
+    fig.savefig(RESULTADOS / "fig5_teoria_vs_simulacion.png", dpi=160)
+
+    print("\nTEORÍA VS SIMULACIÓN (perfil correctivo, lazo cerrado)")
+    print(f"  torque entregado vs perfil teórico: diferencia RMS {rms:.3f} N·m/kg")
+    print(f"  distancia al niño sano a mitad del apoyo {brecha:.1f}°: simulación cierra {ganancia_sim:.1f}° "
+          f"({ganancia_sim / brecha:.0%}), Lerner {ganancia_ler:.1f}° ({ganancia_ler / brecha:.0%})")
+    for r, t, kk, teo, sim in filas:
+        print(f"  reflejo x{r}: τ medio {t:.2f} N·m, K {kk:.0f} N·m/rad -> resorte +{teo:.1f}°, simulación +{sim:.1f}°, "
+              f"Lerner +{lerner_medio:.1f}° (media 15–50 %; +{m6.MEJORA_EXTENSION:.0f}° de pico)")
+
+
 def main():
     RESULTADOS.mkdir(exist_ok=True)
     D = datos()
@@ -395,8 +452,9 @@ def main():
     figura_solucion(D)
     figura_sensores(D)
     figura_postura()
+    figura_teoria(D)
     print(f"\nFiguras guardadas en {RESULTADOS}: fig1_problema.png, fig2_solucion.png, fig3_sensores.png, "
-          "fig4_postura.png")
+          "fig4_postura.png, fig5_teoria_vs_simulacion.png")
     plt.show()
 
 

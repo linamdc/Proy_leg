@@ -1,32 +1,16 @@
-"""
-Tres marchas lado a lado en una sola escena de MuJoCo, para mostrar la
-diferencia: niño sano, marcha agachada y marcha agachada con el exoesqueleto.
+"""Tres niños caminando lado a lado en MuJoCo (vista lateral, como en cinta).
 
-  - Niño sano: Senden et al. (3 a 6 años, lenta).
-  - Marcha agachada: niño C8 de Steele et al. 2010 (parálisis cerebral, todo de
-    una misma zancada). Con --agachada pc se usa en cambio la rodilla de P4
-    (Lerner 2017) con cadera y tobillo de Senden.
-  - Agachada con exo: el exoesqueleto de exo.py en las dos piernas, con la
-    postura que se espera con el exo según lo MEDIDO por Lerner et al. 2017
-    (+12° de extensión de rodilla en el apoyo; ver MEJORA_EXTENSION en
-    marcha_6y.py). La simulación no predice ese cambio: la cinemática está
-    impuesta. Con --sin-mejora el niño con exo camina igual que sin exo (sirve
-    para ver solo el dispositivo y el torque del motor).
+  --musculos   sano (medido) | C8 simulado sin exo | C8 simulado con exo
+  --teoria     sano (objetivo) | C8 esperado según Lerner (+12°) | C8 simulado con exo
+  sin opción   sano | C8 medido | C8 con +12° impuesto a mano. Es la primera
+               versión, de antes de tener la simulación con músculos.
 
-Los tres caminan en el lugar, como en una cinta, uno al lado del otro, vistos
-de costado. En la terminal y en pantalla se ve el ángulo de rodilla de cada uno
-y el torque del exo.
+    python scripts/comparar_marcha.py --musculos --lento 2
+    python scripts/comparar_marcha.py --teoria --lento 2
+    python scripts/comparar_marcha.py --musculos --gif     # resultados/comparacion_musculos.gif
+    python scripts/comparar_marcha.py --teoria --gif       # resultados/comparacion_teoria.gif
 
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/comparar_marcha.py                     # visor
-  python scripts/comparar_marcha.py --lento 3           # en cámara lenta
-  python scripts/comparar_marcha.py --agachada pc       # con P4 en vez de C8
-  python scripts/comparar_marcha.py --sin-mejora        # el niño con exo con la misma marcha que sin exo
-  python scripts/comparar_marcha.py --gif               # guarda resultados/comparacion_marcha.gif
-  python scripts/comparar_marcha.py --musculos          # sano | con PC simulado sin exo | con PC simulado con exo
-  python scripts/comparar_marcha.py --musculos --gif    # guarda resultados/comparacion_musculos.gif
-  python scripts/comparar_marcha.py --musculos --reflejo 1.25 --perfil "exo propuesto"
+En el visor, Tab y Shift+Tab esconden los paneles.
 """
 
 import argparse
@@ -111,18 +95,35 @@ class Comparacion:
 
 
 class ComparacionMusculos(Comparacion):
-    """Niño sano (marcha medida, Senden) | niño con PC simulado con músculos SIN
-    exo (sin el dispositivo) | niño con PC simulado con músculos CON exo
-    (marcha_musculos_6y.py). La diferencia entre los dos con PC la produce la
-    simulación: el exo cambia la postura."""
+    """Escena con niños simulados con músculos (marcha_musculos_6y.py, exo en
+    lazo cerrado con sensores) junto a marchas medidas.
 
-    def __init__(self, reflejo, perfil):
+    Modo normal (--musculos): niño sano (medido, Senden) | niño con PC simulado
+    SIN exo (sin el dispositivo) | niño con PC simulado CON exo. La diferencia
+    entre los dos con PC la produce la simulación: el exo cambia la postura.
+
+    Modo teoría (--teoria): niño sano (el OBJETIVO) | C8 con la postura ESPERADA
+    según lo medido por Lerner (+12° en el apoyo, impuesta) | C8 SIMULADO con el
+    exo. Muestra cuánto se acerca la simulación a lo esperado y al niño sano."""
+
+    def __init__(self, reflejo, perfil, teoria=False):
         import marcha_musculos_6y as mm
-        super().__init__(entradas=[("sano", "Niño sano", False),
-                                   ("crouch", f"Con PC ({m6.NINO_CROUCH}): sin exo", False),
-                                   ("crouch_exo", f"Con PC ({m6.NINO_CROUCH}): con {perfil}", True)])
+        c8 = m6.NINO_CROUCH
+        if teoria:
+            entradas = [("sano", "Niño sano (objetivo)", False),
+                        ("crouch_exo_mejora", f"{c8} esperado según Lerner (+{m6.MEJORA_EXTENSION:.0f}°)", True),
+                        ("crouch_exo", f"{c8} simulado con {perfil}", True)]
+            simulados = {2: True}                       # índice del niño -> con exo
+        else:
+            entradas = [("sano", "Niño sano", False),
+                        ("crouch", f"Con PC ({c8}): sin exo", False),
+                        ("crouch_exo", f"Con PC ({c8}): con {perfil}", True)]
+            simulados = {1: False, 2: True}
+        super().__init__(entradas=entradas)
+        self.archivo = "comparacion_teoria.gif" if teoria else "comparacion_musculos.gif"
         z = mm.preparar()["zancada"]
-        for s, con_exo in zip(self.sub[1:], (False, True)):
+        for k, con_exo in simulados.items():
+            s = self.sub[k]
             t, qs, modelo = mm.trayectoria(con_exo, reflejo, perfil, dispositivo=con_exo)
             ref = s["marcha"]
             # caminar en el lugar: se quita el avance medio, corrigiendo la
@@ -137,13 +138,13 @@ class ComparacionMusculos(Comparacion):
 
     def poner(self, t):
         estado = []
-        for k, s in enumerate(self.sub):
-            if k == 0:
+        for s in self.sub:
+            if "qs" not in s:                           # marcha medida (o esperada), reproducida
                 mar = s["marcha"]
                 p = mar.poner(t, cinta=True)
                 self.data.qpos[s["destino"]] = mar.data.qpos[s["origen"]]
                 rod = -np.degrees(mar.data.qpos[s["rodilla"]])
-            else:
+            else:                                       # simulada con músculos
                 i = int(t * 25) % len(s["t"])
                 self.data.qpos[s["destino"]] = s["qs"][i][s["origen"]]
                 p = (s["t"][i] / self.zancada % 1) * 100
@@ -152,6 +153,14 @@ class ComparacionMusculos(Comparacion):
                                rodilla=rod, exo=None))
         mujoco.mj_forward(self.model, self.data)
         return estado
+
+
+def ascii_visor(s):
+    """El texto del visor de MuJoCo solo admite ASCII."""
+    for a, b in (("ñ", "n"), ("Ñ", "N"), ("°", " grados"), ("·", "."), ("á", "a"), ("é", "e"), ("í", "i"),
+                 ("ó", "o"), ("ú", "u")):
+        s = s.replace(a, b)
+    return s
 
 
 def texto(e):
@@ -177,10 +186,12 @@ def ver(comp, lento):
         while visor.is_running():
             estado = comp.poner((time.time() - inicio) / lento)
             try:
-                visor.set_texts([(mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPLEFT,
-                                  "\n".join(e["titulo"] for e in estado),
-                                  "\n".join(f"{e['fase']}  rodilla {e['rodilla']:4.0f}°"
-                                            + (f"  exo {e['exo']:.1f} N·m" if e["exo"] is not None else "")
+                # la fuente del visor solo tiene ASCII (sin ñ, ° ni ·); abajo a la
+                # izquierda para que no lo tapen los paneles (Tab / Shift+Tab los ocultan)
+                visor.set_texts([(mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT,
+                                  "\n".join(ascii_visor(e["titulo"]) for e in estado),
+                                  "\n".join(f"{ascii_visor(e['fase']):<13} rodilla {e['rodilla']:3.0f} grados"
+                                            + (f"   exo {e['exo']:.1f} N.m" if e["exo"] is not None else "")
                                             for e in estado))])
             except Exception:
                 pass
@@ -214,8 +225,7 @@ def gif(comp, lento, segundos=3.0, fps=25):
                     info += f"\nexo {e['exo']:.1f} N·m"
                 dib.text((x, 48), info, fill=(60, 60, 60), font=chica)
             cuadros.append(img)
-    archivo = RESULTADOS / ("comparacion_musculos.gif" if isinstance(comp, ComparacionMusculos)
-                            else "comparacion_marcha.gif")
+    archivo = RESULTADOS / getattr(comp, "archivo", "comparacion_marcha.gif")
     cuadros[0].save(archivo, save_all=True, append_images=cuadros[1:], duration=int(1000 / fps), loop=0)
     print(f"GIF guardado en {archivo} ({len(cuadros)} cuadros)")
 
@@ -230,12 +240,14 @@ def main():
                         help="el niño con exo con la misma marcha que sin exo (sin la mejora de postura de Lerner)")
     parser.add_argument("--musculos", action="store_true",
                         help="C8 medido | simulado con músculos sin exo | simulado con músculos con exo")
-    parser.add_argument("--reflejo", type=float, default=None, help="rigidez del reflejo para --musculos")
+    parser.add_argument("--teoria", action="store_true",
+                        help="sano (objetivo) | C8 esperado según Lerner | C8 simulado con exo")
+    parser.add_argument("--reflejo", type=float, default=None, help="rigidez del reflejo para --musculos/--teoria")
     parser.add_argument("--perfil", choices=["exo correctivo", "exo Lerner", "exo propuesto"], default=None)
     args = parser.parse_args()
-    if args.musculos:
+    if args.musculos or args.teoria:
         import marcha_musculos_6y as mm
-        comp = ComparacionMusculos(args.reflejo or mm.RIGIDEZ_VER, args.perfil or mm.PERFIL_VER)
+        comp = ComparacionMusculos(args.reflejo or mm.RIGIDEZ_VER, args.perfil or mm.PERFIL_VER, teoria=args.teoria)
     else:
         comp = Comparacion(args.agachada, not args.sin_mejora)
     if args.gif:

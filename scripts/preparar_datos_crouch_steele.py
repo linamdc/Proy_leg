@@ -1,54 +1,18 @@
-"""
-Ciclo completo de marcha agachada de un mismo niño (las dos piernas, pelvis y
-tronco) con fuerzas de reacción del suelo y centro de presión, para
-marcha_6y.py.
+"""Datos de marcha agachada de Steele et al. 2010 (SimTK, crouchgait) para
+marcha_6y.py: cinemática de las dos piernas, fuerza del suelo y centro de
+presión de cada pie, por niño.
 
-Fuente: Steele et al. 2010, "Muscle contributions to support and progression
-during single-limb stance in crouch gait", J Biomech 43:2099-2105; datos en
-SimTK (proyecto crouchgait, paquete "Crouch Gait Simulations"): 10 niños con
-marcha agachada leve, Vicon a 120 Hz y plataformas AMTI.
+De cada niño se usan el IK.mot (misma convención que el modelo de 6 años), el
+GRF.mot, los marcadores de tobillo y dedo (para ubicar el centro de presión
+respecto al pie) y la masa del .osim. El contacto y el despegue se marcan cuando
+la fuerza vertical cruza 20 N. Cada pie pisó la plataforma una sola vez, a veces
+en zancadas distintas, así que en el doble apoyo la suma puede pasar de 1,5
+veces el peso. Las fuerzas se normalizan para que la vertical media sea el peso.
 
-Por niño se usan:
-  - <S>_IK.mot   cinemática inversa (misma convención que el modelo de 6 años:
-                 flexión de rodilla negativa, flexión de cadera y dorsiflexión
-                 positivas);
-  - <S>_GRF.mot  dos fuerzas: la 1 sobre calcn_r y la 2 sobre calcn_l, con su
-                 centro de presión;
-  - <S>_markerdata.trc  marcadores del tobillo y del dedo de cada pie, para
-                 expresar el centro de presión respecto al pie;
-  - <S>_model2392.osim  masa del niño.
+    python scripts/preparar_datos_crouch_steele.py --origen RUTA/CrouchGaitSimulations
 
-Eventos:
-  - contacto inicial y despegue de cada pie: cuando su fuerza vertical cruza
-    20 N en la plataforma;
-  - el siguiente contacto del mismo pie (fin del ciclo) y el contacto del pie
-    izquierdo dentro del ciclo derecho: el instante en que cadera, rodilla y
-    tobillo de esa pierna vuelven a la postura que tenían al pisar la
-    plataforma (coincide con los contactos que dan los marcadores).
-
-Cada pie pisó una plataforma una sola vez, a veces en zancadas distintas: la
-cinemática de las dos piernas es de la misma zancada (la del apoyo derecho),
-la fuerza de cada pie es de su propio apoyo en la plataforma, normalizada a
-su ciclo. Por eso, en el doble apoyo, la suma de los dos pies puede pasar de
-1,5 veces el peso; en apoyo simple (un pie) la fuerza es la medida.
-
-Salida (data/marcha/crouch_steele/):
-  <S>_cinematica.csv   pct (0-100 del ciclo derecho) y coordenadas en grados
-  <S>_fuerzas.csv      pct (0-100 del ciclo de cada pierna); por pierna:
-                       (fuerzas divididas por la masa y por factor_peso, para que
-                       la fuerza vertical media de los dos pies sea el peso)
-                       fuerza adelante, arriba, hacia afuera (N/kg) y centro de
-                       presión en metros: cop_adelante (delante del marcador
-                       del tobillo) y cop_afuera (hacia afuera del marcador del
-                       dedo, que va sobre la línea media del pie)
-  <S>_parametros.csv   masa, zancada, despegue_r, despegue_l, desfase_l,
-                       velocidad, rodilla en apoyo (media), distancia
-                       tobillo-dedo de los marcadores
-  resumen.csv          una fila por niño
-
-Uso (desde la carpeta del repo):
-  python scripts/preparar_datos_crouch_steele.py --origen RUTA/CrouchGaitSimulations
-(la carpeta que contiene C1, C2... ya descomprimidos, o los C1.zip... sin descomprimir)
+Sale en data/marcha/crouch_steele/: <niño>_cinematica.csv, _fuerzas.csv,
+_parametros.csv y resumen.csv.
 """
 
 import argparse

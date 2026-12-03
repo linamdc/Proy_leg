@@ -1,36 +1,18 @@
-"""
-Paso 2 de la simulación con músculos: SIMULACIÓN HACIA ADELANTE. Los músculos
-mueven el modelo y el exoesqueleto SÍ cambia la marcha.
+"""Simulación hacia adelante con músculos: los 68 músculos mueven el modelo y el
+exo sí puede cambiar la rodilla.
 
-  1. Orden del niño: las activaciones de la optimización estática
-     (musculos_6y.py) para el niño C8 con el cuádriceps débil de P4, llevando
-     el exo apagado (con su masa). Es su marcha habitual con el dispositivo.
-  2. Simulación: los 68 músculos reciben esa orden (adelantada lo que tarda la
-     activación). Además:
-       - arnés: sostiene la pelvis en avance, de lado y en rotación (para que
-         no se caiga), pero deja LIBRE su altura: el peso lo cargan las piernas;
-       - corrección suave en cadera, rodilla y tobillo (como un reflejo), para
-         que la marcha no se desvíe. Es blanda a propósito: con ella la postura
-         del apoyo (cuánto se agacha) la deciden los músculos y el exo, no un
-         controlador rígido;
-       - contacto de cada pie con el suelo solo en su fase de apoyo.
-  3. Experimento: la MISMA orden muscular con el exo apagado y con el exo
-     encendido, con dos perfiles: el de Lerner (casi constante en todo el
-     apoyo) y el propuesto (50 % de la demanda extensora del apoyo). La
-     diferencia en la rodilla la predice la simulación, no se impone.
+La orden muscular sale de musculos_6y.py (C8 con el cuádriceps débil, con el
+exo puesto y apagado). Para que no se caiga hay un arnés en la pelvis (la altura
+queda libre, el peso lo carga el suelo) y un PD suave en cadera, rodilla y
+tobillo que hace de reflejo; se prueban tres rigideces (x0.8, x1.25, x2.0).
+Con la misma orden muscular se compara el exo apagado contra cada perfil,
+mandado por reloj o por la máquina de estados con los sensores del modelo
+(control="sensores", lazo cerrado).
 
-Resultado (ver la tabla): el perfil de Lerner extiende la rodilla en el apoyo
-en todas las rigideces estables, más cuanto más blando es el control del
-niño (de ~1° con control rígido a ~11° a mitad del apoyo con control blando,
-cerca de los +12° medidos por Lerner); el propuesto baja el esfuerzo pero casi
-no cambia la postura. Por debajo de reflejo x0,8 la marcha se vuelve
-inestable. La orden muscular de la optimización estática no basta sola para
-caminar estable (sin reflejo de rodilla la marcha se desvía 14–22°).
+Limitación: el contacto de cada pie solo se activa durante su apoyo medido.
 
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-  python scripts/marcha_musculos_6y.py                      # experimento + gráfica
-  python scripts/marcha_musculos_6y.py --ver encendido      # ver la simulación (apagado | encendido)
-  python scripts/comparar_marcha.py --musculos --gif        # medido | simulado sin exo | simulado con exo
+    python scripts/marcha_musculos_6y.py                   # tabla + gráfica
+    python scripts/marcha_musculos_6y.py --ver encendido   # visor (apagado | encendido)
 """
 
 import argparse
@@ -42,6 +24,7 @@ import matplotlib.pyplot as plt
 import mujoco
 import numpy as np
 
+import controlador_exo as ctl
 import dinamica_inversa_6y as di
 import marcha_6y as m6
 import musculos_6y as mu
@@ -56,37 +39,22 @@ ADELANTO = 0.015        # s: la orden se adelanta lo que tarda la activación de
 ARNES = {"pelvis_tx": (20000, 800), "pelvis_tz": (20000, 800),
          "pelvis_rotation": (800, 30), "pelvis_tilt": (800, 30), "pelvis_list": (800, 30),
          "lumbar_extension": (300, 10), "lumbar_bending": (300, 10), "lumbar_rotation": (300, 10)}
-# corrección suave (N·m/rad, N·m·s/rad) por articulación, a multiplicar por la rigidez
+# PD tipo reflejo (Kp N·m/rad, Kd N·m·s/rad), se multiplica por la rigidez
 REFLEJO = {"hip_flexion": (60, 3), "hip_adduction": (120, 4), "hip_rotation": (120, 4),
            "knee_angle": (40, 2), "ankle_angle": (40, 2)}
-RIGIDECES = (0.8, 1.25, 2.0)    # blando (estable más bajo), el que mejor sigue la marcha medida, rígido
-# Contacto de cada pie con el suelo solo en su fase de apoyo. Con el contacto
-# siempre activo, la pierna que oscila arrastra el pie y tropieza (la marcha se
-# desvía 10–34° y los resultados dejan de ser estables).
-CONTACTO_SIEMPRE = False
-# El contacto se activa también desde CONTACTO_DESDE (% del ciclo de esa
-# pierna), al final de la oscilación: el pie baja para pisar y, si llega antes
-# que en la marcha medida, pisa en vez de atravesar el suelo (sin esto se
-# hundía hasta 16 mm entre el 75 % y el 100 %). El roce que hace tropezar está
-# en la oscilación temprana y media, que sigue sin contacto.
-CONTACTO_DESDE = 100.0   # 100 = desactivado: con 75 % el pie aterriza antes y la marcha se cae
-# LIMITACIÓN conocida: al final de la oscilación (75–100 %) el pie que oscila
-# baja 1–2 cm por debajo del suelo, porque en la simulación la pelvis queda
-# ~15 mm más baja que en la marcha medida y ese pie no tiene contacto (si lo
-# tiene, roza y tropieza). No afecta el apoyo, que es lo que se mide. Se
-# probó y se descartó: contacto siempre activo, contacto desde el 75 %, sostén
-# vertical del arnés (6–22 % del peso) y doblar más rodilla y tobillo en la
-# oscilación: o no lo arreglaban o desestabilizaban la marcha.
-# En la oscilación la pierna no carga peso y el niño guía el pie con
-# precisión: su corrección se multiplica por FACTOR_OSCILACION, para que el pie
-# pase por encima del suelo en vez de atravesarlo. La postura del apoyo, que es
-# lo que se mide, sigue con el control blando.
-FACTOR_OSCILACION = 4.0
-# Contacto del pie más rígido que el de MuJoCo por defecto (0,02 s): con el
-# peso del niño sobre las esferas de los pies, el pie se hundía hasta 29 mm.
-SOLREF_PIE = (0.004, 1.0)
-RIGIDEZ_VER = 0.8
+RIGIDECES = (0.8, 1.25, 2.0)    # blando, intermedio (el que mejor sigue a C8), rígido
+# El pie solo tiene contacto durante su apoyo medido: con contacto todo el
+# tiempo el pie que oscila roza el suelo y el niño tropieza. Por eso al final de
+# la oscilación el pie baja 1-2 cm bajo el suelo (la pelvis simulada queda
+# ~15 mm más baja que la medida). Se probó activar el contacto desde el 75 %,
+# sostener al niño con el arnés y doblar más la rodilla en la oscilación, y
+# ninguna lo arreglaba sin desestabilizar la marcha.
+FACTOR_OSCILACION = 4.0         # en la oscilación el reflejo es más firme, para que el pie no atraviese el suelo
+SOLREF_PIE = (0.004, 1.0)       # pie más rígido que el de MuJoCo por defecto (se hundía hasta 29 mm)
+RIGIDEZ_VER = 1.25              # para el visor y comparar_marcha.py
 PERFIL_VER = "exo correctivo"
+ERROR_MAXIMO = 15.0             # ° de error frente a C8: más que esto, la corrida se descontroló y no se usa
+CONTROL_VER = "sensores"     # lazo cerrado con los sensores del modelo (controlador_exo.py)
 
 
 @lru_cache(maxsize=None)
@@ -112,12 +80,17 @@ def preparar(dispositivo=True):
 
 
 class Simulacion:
-    def __init__(self, exo_encendido, rigidez=1.0, perfil="exo propuesto", dispositivo=True):
+    def __init__(self, exo_encendido, rigidez=1.0, perfil="exo propuesto", dispositivo=True, control="reloj"):
         """dispositivo=False: el niño sin el exo (ni su masa), con su propia
-        orden muscular; exo_encendido no aplica."""
+        orden muscular; exo_encendido no aplica.
+        control: "reloj" = el perfil se manda según el % del ciclo de la marcha
+        medida (lazo abierto); "sensores" = la máquina de estados de
+        controlador_exo.py lee los FSR y el encoder del modelo y decide el
+        torque (LAZO CERRADO)."""
         P = preparar(dispositivo)
         self.P = P
         self.perfil = P["perfiles"][perfil]
+        self.control = control
         self.model, self.data = m6.cargar_modelo(dispositivo)
         exo_encendido = exo_encendido and dispositivo
         model = self.model
@@ -145,6 +118,40 @@ class Simulacion:
         for l in m6.LADOS:
             model.geom_solref[self.pies[l]] = SOLREF_PIE
         self.n = m6.MUESTRAS
+        self.controladores = None
+        if control == "sensores" and self.exo is not None:
+            self.peso = model.body_subtreemass[0] * 9.81
+            self.cada = int(round(1 / (ctl.FRECUENCIA * PASO)))     # pasos de simulación por muestra del controlador
+            self.k_paso = 0
+            z = P["zancada"]
+            pct = np.arange(self.n) / self.n * 100
+            self.controladores = []
+            for k, l in enumerate(m6.LADOS):
+                desp = P["despegue"][l]
+                fase_l = pct if l == "r" else (pct - P["desfase"]) % 100
+                ap = fase_l < desp
+                # estado al empezar: la derecha pisa en t = 0 (espera el contacto);
+                # la izquierda va a la mitad de su apoyo
+                f0 = fase_l[0]
+                inicio = (dict(estado="APOYO", t_contacto=-f0 / 100 * z) if 1 < f0 < desp
+                          else dict(estado="OSC_TARDIA", t_contacto=None))
+                self.controladores.append(ctl.MaquinaEstados(
+                    fase_l[ap] / desp, self.perfil[ap, k], apoyo_est=desp / 100 * z,
+                    tardia_dur=(100 - mu.OSC_TARDIA) / 100 * z, nivel_final=mu.NIVEL_FINAL * P["masa"],
+                    rng=np.random.default_rng(k + 1), **inicio))
+            self.fsr = {l: [model.sensor(f"fsr_{n}_{l}").adr[0] for n in m6.CONTACTOS] for l in m6.LADOS}
+            self.encoder = {l: model.sensor(f"encoder_rodilla_{l}_pos").adr[0] for l in m6.LADOS}
+
+    def controlar(self):
+        """Una muestra de la máquina de estados de cada rodilla, con los sensores
+        del modelo (lazo cerrado). Entre muestras el torque se mantiene."""
+        d = self.data
+        if self.k_paso % self.cada == 0:
+            for k, l in enumerate(m6.LADOS):
+                fuerza = d.sensordata[self.fsr[l]].sum() / self.peso
+                flexion = -np.degrees(d.sensordata[self.encoder[l]])     # en este modelo la flexión es negativa
+                d.ctrl[self.exo[k]] = self.controladores[k].actualizar(d.time, fuerza, flexion)
+        self.k_paso += 1
 
     def fase(self, t):
         return (t / self.P["zancada"] % 1) * 100
@@ -189,17 +196,20 @@ class Simulacion:
         for k, l in enumerate(m6.LADOS):
             fase_l = p if l == "r" else (p - self.P["desfase"]) % 100
             apoyo = fase_l < self.P["despegue"][l]
-            if not CONTACTO_SIEMPRE:
-                activo = apoyo or fase_l >= CONTACTO_DESDE
-                self.model.geom_contype[self.pies[l]] = self.model.geom_conaffinity[self.pies[l]] = int(activo)
-            if self.exo is not None:
+            self.model.geom_contype[self.pies[l]] = self.model.geom_conaffinity[self.pies[l]] = int(apoyo)
+            if self.exo is not None and self.controladores is None:
                 d.ctrl[self.exo[k]] = self.interp(self.perfil[:, k], t) if self.encendido else 0.0
+        if self.controladores is not None:
+            if self.encendido:
+                self.controlar()
+            else:
+                d.ctrl[self.exo] = 0.0
         mujoco.mj_step(self.model, d)
         return qr
 
 
-def correr(exo_encendido, rigidez, perfil="exo propuesto", dispositivo=True):
-    s = Simulacion(exo_encendido, rigidez, perfil, dispositivo)
+def correr(exo_encendido, rigidez, perfil="exo propuesto", dispositivo=True, control="reloj"):
+    s = Simulacion(exo_encendido, rigidez, perfil, dispositivo, control)
     s.iniciar()
     z = s.P["zancada"]
     m = s.model
@@ -207,7 +217,7 @@ def correr(exo_encendido, rigidez, perfil="exo propuesto", dispositivo=True):
     hq = m.jnt_qposadr[m.joint("hip_flexion_r").id]
     aq = m.jnt_qposadr[m.joint("ankle_angle_r").id]
     vasto = m.actuator("vas_int_r").id
-    reg = {k: [] for k in ("pct", "rod", "rod_ref", "cadera", "tobillo", "altura", "arnes", "exo", "act_vasto")}
+    reg = {k: [] for k in ("pct", "rod", "rod_ref", "cadera", "tobillo", "altura", "arnes", "exo", "act_vasto", "estado", "apoyo_ref")}
     ok = True
     while s.data.time < CICLOS * z:
         qr = s.paso()
@@ -224,6 +234,8 @@ def correr(exo_encendido, rigidez, perfil="exo propuesto", dispositivo=True):
         reg["altura"].append(s.data.qpos[s.ty] - qr[s.ty])
         reg["exo"].append(s.data.sensor("exo_torque_r").data[0] if s.exo is not None else 0.0)
         reg["act_vasto"].append(s.data.act[m.actuator_actadr[vasto]])
+        reg["estado"].append(s.controladores[0].estado if s.controladores else "")
+        reg["apoyo_ref"].append(s.fase(s.data.time) < s.P["despegue"]["r"])
         # fuerza vertical del arnés: no hay (altura libre); se mide la del suelo
         fz = 0.0
         for i in range(s.data.ncon):
@@ -237,9 +249,10 @@ def correr(exo_encendido, rigidez, perfil="exo propuesto", dispositivo=True):
     return r
 
 
-def trayectoria(exo_encendido, rigidez=RIGIDEZ_VER, perfil=PERFIL_VER, ciclos=4, fps=25, dispositivo=True):
+def trayectoria(exo_encendido, rigidez=RIGIDEZ_VER, perfil=PERFIL_VER, ciclos=4, fps=25, dispositivo=True,
+                control=CONTROL_VER):
     """qpos de la simulación muestreado a fps (para mostrarla), sin el primer ciclo."""
-    s = Simulacion(exo_encendido, rigidez, perfil, dispositivo)
+    s = Simulacion(exo_encendido, rigidez, perfil, dispositivo, control)
     s.iniciar()
     z = s.P["zancada"]
     t_muestras = np.arange(z, ciclos * z, 1 / fps)
@@ -278,11 +291,13 @@ def main():
     P = preparar()
     print(f"Orden muscular lista (niño débil, cuádriceps x {P['factor']:.2f}, exo puesto).")
     res = {}
-    casos = (("sin dispositivo", False, "exo propuesto"), ("apagado", False, "exo propuesto"), ("exo Lerner", True, "exo Lerner"),
-             ("exo propuesto", True, "exo propuesto"), ("exo correctivo", True, "exo correctivo"))
+    casos = (("sin dispositivo", False, "exo propuesto", "reloj"), ("apagado", False, "exo propuesto", "reloj"),
+             ("exo Lerner", True, "exo Lerner", "reloj"), ("exo propuesto", True, "exo propuesto", "reloj"),
+             ("exo correctivo", True, "exo correctivo", "reloj"),
+             ("correctivo LC", True, "exo correctivo", "sensores"))      # LC = lazo cerrado con los sensores
     for rig in RIGIDECES:
-        for nombre, enc, perfil in casos:
-            res[(rig, nombre)] = correr(enc, rig, perfil, dispositivo=(nombre != "sin dispositivo"))
+        for nombre, enc, perfil, control in casos:
+            res[(rig, nombre)] = correr(enc, rig, perfil, dispositivo=(nombre != "sin dispositivo"), control=control)
             print(f"  reflejo x{rig}, {nombre}: {'ok' if res[(rig, nombre)]['ok'] else 'INESTABLE'}")
 
     print(f"\nRODILLA DERECHA, SIMULACIÓN CON MÚSCULOS ({m6.NINO_CROUCH}, cuádriceps débil, exo puesto)")
@@ -293,16 +308,22 @@ def main():
     for rig in RIGIDECES:
         base = res[(rig, "apagado")]
         kb = resumen(base) if base["ok"] and len(base["pct"]) else None
-        for nombre, _, _ in casos:
+        for nombre, *_ in casos:
             r = res[(rig, nombre)]
-            if not r["ok"] or len(r["pct"]) == 0 or kb is None:
-                print(f"x{rig:<9}{nombre:<15}  inestable")
+            if not r["ok"] or len(r["pct"]) == 0 or kb is None or resumen(r)["error"] > ERROR_MAXIMO:
+                print(f"x{rig:<9}{nombre:<15}  inestable (se descontrola)")
                 continue
             k = resumen(r)
             ext = "" if nombre in ("apagado", "sin dispositivo") else f"{kb['rod_medio'] - k['rod_medio']:+.1f}"
             print(f"x{rig:<9}{nombre:<15}{k['rod_apoyo']:>14.1f}{k['rod_medio']:>16.1f}{ext:>15}"
                   f"{k['error']:>10.1f}{k['suelo']:>9.2f}{k['vasto']:>8.2f}")
     print("  extensión por el exo: a mitad del apoyo (15–50 %), + = la rodilla se extiende. Lerner midió +12°.")
+    print("  correctivo LC: lazo cerrado, la máquina de estados (controlador_exo.py) lee los FSR y el encoder del modelo.")
+    for rig in RIGIDECES:
+        r = res[(rig, "correctivo LC")]
+        if r["ok"] and len(r["pct"]):
+            print(f"  x{rig}: fase de apoyo detectada = apoyo real en el {np.mean((r['estado'] == 'APOYO') == r['apoyo_ref']):.1%} "
+                  "de las muestras")
     graficar(res)
 
 
@@ -316,18 +337,27 @@ def graficar(res):
         if len(a["pct"]):
             ax.plot(np.arange(101), por_ciclo(a, "rod_ref"), color=suave, ls=":", lw=1.5, label="marcha medida (C8)")
         for nombre, col in (("apagado", "#2a78d6"), ("exo propuesto", "#1a9e5c"), ("exo Lerner", "#eb6834"),
-                            ("exo correctivo", "#7b3fbf")):
+                            ("exo correctivo", "#b79ce0"), ("correctivo LC", "#7b3fbf")):
             r = res[(rig, nombre)]
-            if r["ok"] and len(r["pct"]):
+            if r["ok"] and len(r["pct"]) and resumen(r)["error"] <= ERROR_MAXIMO:
                 ax.plot(np.arange(101), por_ciclo(r, "rod"), color=col, lw=2.2,
-                        label="simulada, exo apagado" if nombre == "apagado" else f"simulada, {nombre}")
+                        label="simulada, exo apagado" if nombre == "apagado"
+                        else f"simulada, {nombre.replace('LC', 'en lazo cerrado (sensores)')}")
         ax.set_title(f"Reflejo x{rig} ({titulos.get(rig, '')})", loc="left", color=tinta)
         ax.set_xlabel("Ciclo de marcha (%)", color=suave)
         ax.grid(True, color="#e6e5e0", lw=0.8)
         for lado in ("top", "right"):
             ax.spines[lado].set_visible(False)
     np.atleast_1d(ejes)[0].set_ylabel("Flexión de rodilla derecha (°)", color=suave)
-    np.atleast_1d(ejes)[0].legend(frameon=False, fontsize=8)
+    # la leyenda va en el panel que tiene todas las curvas (el intermedio)
+    np.atleast_1d(ejes)[1 if len(RIGIDECES) > 1 else 0].legend(frameon=False, fontsize=8)
+    for ax, rig in zip(np.atleast_1d(ejes), RIGIDECES):
+        fuera = [n for n in ("exo propuesto", "exo Lerner", "exo correctivo", "correctivo LC")
+                 if not (res[(rig, n)]["ok"] and len(res[(rig, n)]["pct"])
+                         and resumen(res[(rig, n)])["error"] <= ERROR_MAXIMO)]
+        if fuera:
+            ax.text(0.30, 0.97, "se descontrola (no se grafica):\n" + ", ".join(fuera).replace("LC", "lazo cerrado"),
+                    transform=ax.transAxes, fontsize=8, color=suave, va="top")
     fig.suptitle("Paso 2: con los mismos músculos, el exo cambia la rodilla (simulación hacia adelante)",
                  color=tinta, fontsize=13, x=0.01, ha="left")
     fig.tight_layout()
@@ -338,7 +368,7 @@ def graficar(res):
 
 def ver(encendido):
     import mujoco.viewer
-    s = Simulacion(encendido, RIGIDEZ_VER, PERFIL_VER)
+    s = Simulacion(encendido, RIGIDEZ_VER, PERFIL_VER, control=CONTROL_VER)
     s.iniciar()
     rq = s.model.jnt_qposadr[s.model.joint("knee_angle_r").id]
     with mujoco.viewer.launch_passive(s.model, s.data) as v:

@@ -1,26 +1,9 @@
-"""
-Reproduce un ciclo de marcha en la pierna del niño, en el visor de MuJoCo.
+"""VERSIÓN ANTERIOR (etapa 1). Primera reproducción de la marcha: una sola pierna
+MyoLeg con la pelvis fija, así que camina en el aire. Rodilla de P4 con cadera
+y tobillo de Senden. El torque del exo solo se muestra, no cambia el movimiento.
 
-La pierna sigue los ángulos medidos en cada % del ciclo (cinemática impuesta):
-no cae ni rebota, se mueve como al caminar. La pelvis está fija, así que la
-pierna "camina en el aire", como sobre un banco.
-
-  - sano: cadera, rodilla y tobillo de Senden (3 a 6 años, lenta), zancada de 0,95 s.
-  - pc_*: rodilla de P4 (Lerner 2017, sin exoesqueleto), zancada de 1,14 s.
-    SUPUESTO: cadera y tobillo de Senden, porque de P4 solo hay rodilla.
-  - pc_*_exo: lo mismo, y el motor aplica el perfil de torque del exoesqueleto
-    de Lerner (apoyo 0,19 y 0,17 N·m/kg, oscilación temprana 0, tardía 0,07).
-    Como la cinemática está impuesta, el torque del motor no cambia el
-    movimiento: se muestra en la terminal y en el sensor exo_torque.
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-
-  python scripts/old_marcha.py --caso sano
-  python scripts/old_marcha.py --caso pc_moderado
-  python scripts/old_marcha.py --caso pc_moderado_exo
-  python scripts/old_marcha.py --caso pc_severo_exo --lento 3      # 3 veces más lento
-
-Los datos salen de data/marcha/ (ver preparar_datos_marcha.py).
+    python scripts/old_marcha.py --caso sano
+    python scripts/old_marcha.py --caso pc_moderado_exo --lento 3
 """
 
 import argparse

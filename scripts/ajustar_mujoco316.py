@@ -1,26 +1,15 @@
-"""
-Ajusta el XML que sale de MyoConverter (nino6y_marcha_cvt3.xml, hecho con
-MuJoCo 2.3.7) para usarlo en MuJoCo 3.16 y para marcha con los pies en el suelo:
+"""Ajusta el XML que sale de MyoConverter (nino6y_marcha_cvt3.xml, hecho para
+MuJoCo 2.3.7) para usarlo en MuJoCo 3.16 y caminar con los pies en el suelo.
 
-  1. quita <option collision="..."> (no existe en MuJoCo 3);
-  2. las mallas de los huesos quedan solo para ver (sin contacto ni masa);
-  3. agrega una caja semitransparente en el torso (solo visual; la masa y la
-     inercia del torso ya vienen del .osim);
-  4. agrega 4 esferas de contacto por pie (talón, antepié medial y lateral,
-     dedos) colocadas en la superficie de abajo de las mallas del pie;
-  5. sube la pelvis para que, en la pose inicial, los pies queden apoyados;
-  6. deja qpos0 como una pose válida. MyoConverter deja cada coordenada
-     acoplada (traslaciones de la rodilla y puntos móviles de los músculos)
-     con su cero en el origen del cuerpo, y el polinomio de la igualdad con
-     un término independiente a0: en qpos0 la tibia queda pegada a la cadera.
-     Se mueve cada cuerpo a0 a lo largo del eje de su traslación y se resta
-     a0 al polinomio, al rango y al keyframe. El movimiento no cambia (las
-     mismas poses dan las mismas posiciones); solo cambia dónde está el cero
-     de esas coordenadas.
+Quita opciones que ya no existen, deja las mallas de los huesos solo para ver,
+pone 4 esferas de contacto en cada pie y sube la pelvis hasta el suelo. Además
+corrige los acoples de la rodilla: MyoConverter deja un término constante en
+cada polinomio y en qpos0 la tibia quedaba pegada a la cadera (ver
+hornear_acoples).
 
-Uso:
-  python ajustar_mujoco316.py ENTRADA_cvt3.xml SALIDA.xml
-(la carpeta Geometry/ tiene que estar junto a ENTRADA y a SALIDA)
+    python scripts/ajustar_mujoco316.py modelos/nino6y_mujoco/nino6y_marcha_cvt3.xml modelos/nino6y_mujoco/nino6y_marcha.xml
+
+La carpeta Geometry/ tiene que estar junto a los dos XML.
 """
 import os
 import re

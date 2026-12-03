@@ -1,25 +1,16 @@
-"""
-Prueba del ángulo poplíteo simulada en MyoLeg (myo_sim + MuJoCo).
+"""VERSIÓN ANTERIOR (etapa 1). Prueba del ángulo poplíteo en MyoLeg: con la cadera
+a 90° se estira la rodilla y se busca el ángulo en que el torque pasivo de los
+isquiotibiales iguala al que aplica el examinador. Se usó para elegir cuánto
+acortar los isquiotibiales en los escenarios de PC.
 
-Qué hace:
-  1. Carga el modelo completo de piernas (myolegs, 80 músculos).
-  2. Simula tres condiciones de los isquiotibiales: normal, acortamiento
-     moderado y acortamiento severo.
-  3. Para cadera a 0° (de pie) y a 90° (posición de la prueba) barre la rodilla
-     desde 120° de flexión hasta extensión completa y calcula el torque pasivo
-     que hacen los isquiotibiales sobre la rodilla.
-  4. El ángulo poplíteo es el ángulo de flexión en el que ese torque alcanza
-     el torque que aplica el examinador (T_EXAMINADOR).
+    python scripts/old_prueba_poplitea.py               # tabla + resultados/old_prueba_poplitea.png
+    python scripts/old_prueba_poplitea.py --ver severo
 
-Uso:
-  python old_prueba_poplitea.py              # tabla + gráfica
-  python old_prueba_poplitea.py --ver severo # además abre el visor en la pose final
-
-Convención del modelo: knee_angle_r = 0 es extensión completa y los valores
-positivos son flexión (0° a 120°). hip_flexion_r positivo es flexión de cadera.
+Convención de MyoLeg: knee_angle_r = 0 es extensión y positivo es flexión.
 """
 
 import argparse
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import mujoco
@@ -228,8 +219,9 @@ def graficar(resultados):
     fig.suptitle("Prueba del ángulo poplíteo simulada en MyoLeg",
                  color=tinta, fontsize=13, x=0.06, ha="left")
     fig.tight_layout()
-    fig.savefig("old_prueba_poplitea.png", dpi=150)
-    print("Gráfica guardada en old_prueba_poplitea.png")
+    salida = Path(__file__).resolve().parents[1] / "resultados" / "old_prueba_poplitea.png"
+    fig.savefig(salida, dpi=150)
+    print(f"Gráfica guardada en {salida}")
     plt.show()
 
 

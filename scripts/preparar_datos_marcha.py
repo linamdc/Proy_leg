@@ -1,23 +1,13 @@
-"""
-Pasa las curvas de marcha de los Excel originales a CSV dentro del repo.
+"""Pasa a CSV las curvas de los Excel originales:
+  - Senden et al., 3-6 años, lenta (07_AgeGroups_slow.xlsx, OSF 3xqew): cadera,
+    rodilla y tobillo de la pierna derecha -> data/marcha/senden_3a6_lenta.csv
+  - Lerner et al. 2017, P4 (digitalizado): rodilla sin exo y torque del exo
+    -> data/marcha/lerner_P4.csv
 
-Fuentes:
-  - Senden et al., grupo de 3 a 6 años a velocidad lenta (07_AgeGroups_slow.xlsx
-    del archivo de OSF 3xqew): cadera (flexión, aducción, rotación), rodilla y
-    tobillo de la pierna derecha, media cada 1 % del ciclo.
-  - Lerner et al. 2017, P4 (datos_lerner2017_P4.xlsx, digitalizado por el
-    equipo): ángulo de rodilla sin exoesqueleto y torque del exoesqueleto.
+    python scripts/preparar_datos_marcha.py
+    python scripts/preparar_datos_marcha.py --senden RUTA.xlsx --lerner RUTA.xlsx
 
-Salida (data/marcha/):
-  senden_3a6_lenta.csv   pct, cadera_flexion, cadera_aduccion, cadera_rotacion, rodilla, tobillo  (°)
-  lerner_P4.csv          pct, rodilla (°), torque_exo (N·m)
-
-Los huecos de P4 (0–1 % y 99–100 %) se completan interpolando a través del
-final del ciclo, que es periódico.
-
-Uso (desde la carpeta del repo; las rutas de los Excel se pueden cambiar):
-  python scripts/preparar_datos_marcha.py
-  python scripts/preparar_datos_marcha.py --senden RUTA.xlsx --lerner RUTA.xlsx
+Necesita openpyxl.
 """
 
 import argparse

@@ -1,40 +1,13 @@
-"""
-Paso 1 de la simulación con músculos: OPTIMIZACIÓN ESTÁTICA sobre la marcha
-medida del niño C8 (Steele 2010) en el modelo de 6 años.
+"""Optimización estática sobre la marcha de C8: en cada instante busca la
+activación de los 68 músculos que da los torques de la dinámica inversa con el
+mínimo esfuerzo (suma de activaciones al cuadrado). Lo que no alcanzan los
+músculos queda como torque de reserva.
 
-En cada instante del ciclo se buscan las activaciones de los 68 músculos que
-producen los torques de la dinámica inversa (dinamica_inversa_6y.py) en las 10
-coordenadas de las piernas (cadera: flexión, aducción, rotación; rodilla;
-tobillo; en las dos piernas), con el menor esfuerzo: mínima suma de
-activaciones al cuadrado (el criterio clásico de OpenSim). Lo que los músculos
-no alcanzan lo cubre un torque de RESERVA por coordenada, penalizado: es el
-torque que le falta al niño.
+Para la PC se debilita el cuádriceps hasta 0,69 N·m/kg, la fuerza de P4 (a C8
+no se la midieron). Se corre sin exo y con los perfiles de Lerner, propuesto
+(50 % de la demanda) y correctivo. Los perfiles están definidos aquí.
 
-  - Fuerza de cada músculo: el modelo de MuJoCo (fuerza-longitud-velocidad y
-    fuerza pasiva) en la pose y velocidad de ese instante: F = ganancia·a + pasiva.
-  - Brazo de momento sobre cada coordenada: por trabajo virtual, sumando las
-    coordenadas acopladas (traslaciones de la tibia, puntos móviles de los
-    músculos), igual que el torque neto.
-  - Exoesqueleto: su torque se resta del que necesita la rodilla (biológico =
-    neto - exo), con la masa del exo incluida en la dinámica inversa.
-
-Niños:
-  sano de fuerza: los músculos del modelo tal como vienen (Schmid, 6 años).
-  PC (débil): el cuádriceps (rect_fem, vas_int) reducido para que el torque
-    extensor isométrico máximo de rodilla sea 0,69 N·m/kg, la fuerza de P4
-    (Lerner Tabla 1). SUPUESTO: C8 tuviera la fuerza de P4 (no se midió).
-
-Corridas: sin exo, exo con el perfil de Lerner, exo con el perfil propuesto
-(50 % de la demanda extensora del apoyo) y exo con el perfil CORRECTIVO (el
-propuesto con un piso de NIVEL_APOYO en todo el apoyo y la rampa de la
-oscilación tardía; es el que se recomienda).
-
-Salidas (resultados/):
-  musculos_6y.png         activación de los grupos musculares en el ciclo
-  activaciones_6y.npz     activaciones de cada músculo (para el paso 2)
-
-Copiar y pegar en la terminal, desde la carpeta del repo (Proy_leg):
-  python scripts/musculos_6y.py
+    python scripts/musculos_6y.py      # tabla + resultados/musculos_6y.png
 """
 
 from pathlib import Path
@@ -65,13 +38,9 @@ GRUPOS = {   # para las gráficas (pierna derecha)
 FUERZA_EXTENSORA_PC = 0.69     # N·m/kg (P4, Lerner Tabla 1)
 FRACCION_ASISTENCIA = 0.5      # perfil propuesto: fracción de la demanda extensora del apoyo
 TORQUE_MAX = 6.0               # N·m
-# Perfil CORRECTIVO (el que se recomienda): en el apoyo sigue la demanda como
-# el propuesto, pero nunca baja de NIVEL_APOYO, para seguir extendiendo la
-# rodilla en todo el apoyo (como Lerner, 0,15–0,18 N·m/kg); libre en la
-# oscilación temprana para que la rodilla se doble; en la oscilación tardía
-# (desde OSC_TARDIA) una rampa hasta NIVEL_FINAL para llegar al contacto más
-# extendido (sección 1 del documento: rampa hasta 0,05 N·m/kg). Tope: el torque
-# pico nominal del requerimiento.
+# Perfil correctivo: en el apoyo sigue la demanda pero no baja de NIVEL_APOYO
+# (sigue empujando hacia la extensión), cero en la oscilación temprana y rampa
+# hasta NIVEL_FINAL desde OSC_TARDIA. Tope TORQUE_NOMINAL.
 NIVEL_APOYO = 0.15             # N·m/kg
 NIVEL_FINAL = 0.05             # N·m/kg
 OSC_TARDIA = 80.0              # % del ciclo
@@ -340,10 +309,7 @@ def main():
     resultados, nombres, inv, M = correr()
     tabla(resultados, nombres, inv, M)
     graficar(resultados, nombres, inv)
-    np.savez(RESULTADOS / "activaciones_6y.npz", nombres=np.array(nombres), pct=inv.p,
-             **{f"{n}__{p}".replace(" ", "_").replace("(", "").replace(")", "").replace("é", "e"): r["act"]
-                for (n, p), r in resultados.items()})
-    print(f"\nGuardado: {RESULTADOS / 'musculos_6y.png'} y {RESULTADOS / 'activaciones_6y.npz'}")
+    print(f"\nGráfica guardada en {RESULTADOS / 'musculos_6y.png'}")
     plt.show()
 
 

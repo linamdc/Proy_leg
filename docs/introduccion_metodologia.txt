@@ -1,0 +1,559 @@
+EXOESQUELETO CORRECTIVO DE RODILLA PARA NIÑOS CON PARÁLISIS CEREBRAL Y MARCHA AGACHADA
+Simulación musculoesquelética en MuJoCo
+==========================================================================================
+
+Nota: las referencias se citan por autor y año; la lista completa está en la sección 3.
+Las marcadas "(verificar)" se escribieron de memoria: confirmen volumen y páginas antes
+de entregar.
+
+
+1. INTRODUCCIÓN
+==========================================================================================
+
+1.1 Contexto
+------------------------------------------------------------------------------------------
+La parálisis cerebral (PC) es la causa más común de discapacidad motora en la infancia. En
+la PC espástica diplejía, uno de los patrones de marcha más frecuentes es la MARCHA
+AGACHADA (crouch gait): el niño camina con las rodillas flexionadas durante todo el
+apoyo, en vez de extenderlas casi del todo como un niño sano.
+
+Este patrón se mantiene solo:
+  - Con la rodilla doblada, el peso del cuerpo pasa por detrás de la rodilla. El
+    cuádriceps tiene que hacer un momento extensor alto y sostenido en todo el apoyo
+    para no caer.
+  - El cuádriceps del niño con PC es débil. El niño de referencia de este proyecto
+    (P4 de Lerner et al. 2017) tiene un torque extensor isométrico máximo de rodilla de
+    solo 0,69 N·m/kg.
+  - Por eso la marcha cansa, la rodilla tiende a flexionarse más con los años, y aparecen
+    dolor y contracturas. Con el tiempo muchos niños pierden la marcha independiente.
+
+Los tratamientos habituales son fisioterapia, ortesis pasivas (AFO), toxina botulínica y
+cirugía multinivel. Las ortesis pasivas no aportan energía en el momento en que el
+cuádriceps la necesita. Un exoesqueleto de rodilla ACTIVO puede dar un torque extensor
+justo durante el apoyo. Así descarga al cuádriceps y empuja la rodilla hacia la extensión,
+paso a paso, durante el uso diario.
+
+En los datos usados aquí (Figura 1):
+  - Niño sano (Senden, 3–6 años): la rodilla llega a ~9° en el apoyo. Necesita momento
+    extensor solo al inicio del apoyo (pico 0,29 N·m/kg) y después el momento se vuelve
+    flexor.
+  - P4 (Lerner 2017): la rodilla nunca baja de 35°. El momento es extensor todo el apoyo,
+    con picos de 0,57 y 0,43 N·m/kg.
+  - C8 (Steele 2010): la rodilla nunca baja de 26°. Pico extensor de 0,40 N·m/kg al
+    inicio del apoyo.
+
+1.2 Estado del arte
+------------------------------------------------------------------------------------------
+- Lerner, Damiano y Bulea 2017 (Scientific Reports): efectos de la extensión de rodilla
+  asistida por exoesqueleto en la cinemática, la cinética y la actividad muscular de
+  niños con PC. Es la referencia principal:
+  - Dispositivo: un motor por rodilla, barras laterales, valvas y articulación de
+    tobillo libre.
+  - Control: máquina de estados con sensores de fuerza en la plantilla.
+  - Perfil de torque: extensor casi constante durante el apoyo (~0,17–0,19 N·m/kg) y un
+    pequeño torque al final de la oscilación.
+  - Resultado: en niños reales la extensión de la rodilla en el apoyo mejoró unos 12°.
+    El momento extensor biológico de rodilla bajó un 54 %. La actividad de los
+    extensores bajó mucho menos, un 16 % en promedio:
+    - vasto lateral: −12 % al inicio del apoyo (p = 0,046) y −24 % al final
+      (p = 0,024);
+    - recto femoral: sin cambio en el análisis principal; en un análisis a posteriori
+      subió un 61 % al final del apoyo y al comienzo de la oscilación (p = 0,009).
+    La actividad de los flexores aumentó en algunos participantes.
+  - Su participante P4 (5 años, 1,15 m, 20,6 kg, PC espástica diplejía, MAS 1+/1, fuerza
+    extensora 0,69 N·m/kg) es el sujeto de referencia de este proyecto.
+
+- Steele et al. 2010 (SimTK, crouchgait): para varios niños con marcha agachada publica la
+  cinemática completa (pelvis, cadera, rodilla, tobillo), las fuerzas del suelo y el
+  centro de presión. Se usa el niño C8: 23,3 kg, rodilla a ~33° en el apoyo,
+  despegue al 66 % del ciclo y 0,81 m/s. Es el único caso con datos completos para hacer
+  dinámica inversa y simulación con músculos sin mezclar datos de distintos niños.
+
+- Senden et al. 2023 (Data in Brief; datos abiertos en OSF, 3xqew): análisis de marcha
+  3D de niños con desarrollo típico en una banda instrumentada con realidad virtual, a
+  tres velocidades. Del grupo de 3 a 6 años a velocidad lenta salen la cinemática, las
+  fuerzas del suelo y el momento de rodilla del "niño sano" de comparación.
+
+- Modelos musculoesqueléticos:
+  - Schmid et al. 2020 (SimTK, spine-children): modelos OpenSim de cuerpo completo, con
+    columna toracolumbar detallada, para niños y adolescentes de 6 a 18 años. Sus piernas
+    usan el set muscular de Gait2354/2392 (Delp et al. 1990), adaptado a la geometría del
+    niño, con el modelo de músculo de Millard et al. 2013.
+  - OpenSim (Seth et al. 2018) y MuJoCo (Todorov et al. 2012) son los simuladores.
+  - MyoConverter (Wang et al. 2022; Ikkala y Hämäläinen 2022) convierte modelos OpenSim a
+    MuJoCo y valida la conversión.
+
+Hueco que aborda este proyecto: Lerner usa un perfil constante, igual para todo el apoyo.
+Ese perfil no tiene en cuenta que la demanda de la rodilla cambia a lo largo del apoyo y
+de un niño a otro. En C8, por ejemplo, después del ~20 % del apoyo la rodilla casi no
+necesita extensor (Figura 1b). Aquí se propone y se evalúa en simulación un perfil
+CORRECTIVO:
+  - Sigue la demanda extensora de la rodilla en el apoyo, con un piso de 0,15 N·m/kg que
+    empuja siempre hacia la extensión y un máximo de 4 N·m.
+  - Es cero al comienzo de la oscilación.
+  - Sube en rampa hasta 0,05 N·m/kg desde el 80 % del ciclo, para preparar la rodilla
+    antes del contacto.
+
+1.3 Hipótesis
+------------------------------------------------------------------------------------------
+H1 (esfuerzo): un exoesqueleto de rodilla que da torque extensor en el apoyo reduce el
+    torque extensor biológico (neto − exo) que el niño con marcha agachada y cuádriceps
+    débil tiene que hacer en la rodilla.
+
+H2 (postura): con la misma orden muscular, el perfil correctivo extiende la rodilla a
+    mitad del apoyo:
+    - más que con el exo apagado;
+    - más que un perfil que solo sigue la demanda;
+    - al menos tanto como el perfil constante de Lerner.
+
+H3 (control): con sensores montados en el dispositivo (FSR en la plantilla y el encoder
+    del motor), una máquina de estados detecta las fases de la marcha y aplica el perfil
+    con un error de tiempo pequeño frente a la duración del paso (latencia ≤ 20 ms).
+
+1.4 Por qué la edad elegida (5–6 años)
+------------------------------------------------------------------------------------------
+- El sujeto de referencia, P4 de Lerner, tiene 5 años. Es el niño del que tenemos la
+  fuerza muscular medida y el perfil de torque del exo de referencia.
+- La marcha agachada aparece y empeora en la edad escolar temprana. Intervenir a esta
+  edad, antes de que se fijen contracturas y deformidades óseas, es lo que da sentido a un
+  dispositivo CORRECTIVO de uso diario.
+- A los 5–6 años la marcha ya está madura en lo básico. Por eso la comparación con un niño
+  sano de la misma edad es válida, y los datos de Senden (3–6 años) cubren justo ese rango.
+- Las masas de todos los datos son parecidas, así que las escalas por kg se pueden
+  comparar sin grandes extrapolaciones:
+
+  | Fuente                        | Masa    |
+  |-------------------------------|---------|
+  | P4                            | 20,6 kg |
+  | Modelo Schmid de 6 años       | 22,2 kg |
+  | C8                            | 23,3 kg |
+
+- El modelo pediátrico disponible más cercano a 5 años es el de 6 años de Schmid. El
+  modelo masculino corresponde al sexo de P4.
+
+1.5 Por qué este modelo y qué justifica que el XML sirva
+------------------------------------------------------------------------------------------
+Primera aproximación, descartada: el modelo MyoLeg (adulto) escalado uniformemente al
+tamaño de P4. Tenía tres problemas:
+  - Con un escalado uniforme el niño queda con proporciones, brazos de momento e
+    inercias de adulto.
+  - La fuerza muscular había que inventarla con reglas de escala.
+  - Era una sola pierna con la pelvis fija, así que no podía caminar con los pies en el
+    suelo.
+
+Modelo elegido: el modelo pediátrico de 6 años de Schmid et al. (masculino, 22,2 kg),
+convertido a MuJoCo (modelos/nino6y_mujoco/nino6y_marcha.xml). Las razones:
+  1. Su geometría es de niño: longitudes de segmento, masas, inercias, puntos de inserción
+     de los músculos y brazos de momento de un niño de 6 años, no un adulto escalado.
+  2. Tiene las dos piernas, la pelvis libre y el tronco. Permite caminar con los pies en
+     el suelo, aplicar fuerzas del suelo medidas y simular el exo en las dos rodillas.
+  3. Tiene 68 músculos tipo Hill (23 por pierna de Gait2354 y 11 fascículos del psoas por
+     lado), con fuerza–longitud–velocidad y fuerza pasiva. Eso permite la optimización
+     estática y la simulación con músculos, que es lo que hace falta para que el exo
+     pueda CAMBIAR el movimiento.
+  4. Viene de una familia de modelos (Gait2354) muy usada en análisis de marcha clínica,
+     con convenciones conocidas.
+
+Lo que justifica que el XML convertido representa bien al niño:
+  a) La conversión conserva el modelo. En OpenSim solo se juntaron columna, costillas,
+     cabeza y brazos en un torso rígido con la misma masa, centro de masa e inercia
+     combinados. Las piernas, la pelvis y sus músculos no se tocaron. Con la columna en
+     cero, el modelo de marcha da la misma masa, centro de masa, longitudes musculares y
+     dinámica inversa de piernas que el modelo completo.
+  b) Validación de MyoConverter (modelos/nino6y_mujoco/nino6y_marcha_validacion.pdf).
+     Compara OpenSim y MuJoCo músculo por músculo en todo el rango articular:
+     - brazos de momento: error medio 0,07 cm (desvío 0,16 cm);
+     - relación fuerza–longitud: error medio 0,14 Fmax (desvío 0,08 Fmax);
+     - el reporte también grafica la aproximación de las juntas acopladas y de los
+       puntos móviles de los músculos. La comparación de puntos extremos sale "nan"
+       porque el modelo no tiene marcadores.
+  c) El ajuste a MuJoCo 3.16 (paso 6, "hornear acoples") deja la cinemática idéntica a la
+     del archivo convertido (diferencias de 1e-16 m). Solo cambia dónde está el cero de
+     las coordenadas acopladas.
+  d) Reproduce datos medidos de marcha:
+     - momento de rodilla del niño sano vs Senden: correlación r = 0,81;
+     - momento de rodilla de P4 vs Lerner: r = 0,95;
+     - activaciones musculares que alcanzan los torques de C8 sin reservas en la rodilla;
+     - simulación con músculos que sigue la rodilla medida de C8 con 2,6–6,2° RMS.
+  e) Con la masa del exo (≈1 kg por pierna) el modelo pesa 24,19 kg, cerca de P4 y C8.
+
+Limitaciones conocidas del modelo:
+  - En la dinámica inversa las magnitudes absolutas del momento difieren de las medidas
+    (P4 sale ~2 veces Lerner), aunque las formas coinciden. Por eso se reportan efectos
+    RELATIVOS del exo (con vs sin), no valores absolutos.
+  - La rodilla no tiene hiperextensión. En la flexión de rodilla de este modelo el ángulo
+    es NEGATIVO (convención de Gait2354). El código lo maneja con el signo del actuador.
+
+
+2. METODOLOGÍA
+==========================================================================================
+
+2.1 Datos de entrada
+------------------------------------------------------------------------------------------
+Todos los datos están en data/marcha/ y se generan con los scripts preparar_*.py.
+
+  | Caso           | Fuente                                  | Qué aporta                                          |
+  |----------------|-----------------------------------------|-----------------------------------------------------|
+  | Niño sano      | Senden 3–6 años, lenta                  | Cinemática de cadera, rodilla y tobillo, fuerzas del suelo y momento de rodilla. Zancada 0,952 s. |
+  | Niño con PC P4 | Lerner 2017                             | Ángulo y momento de rodilla sin exo, perfil de torque del exo, fuerza del cuádriceps. |
+  | Niño con PC C8 | Steele 2010                             | Cinemática completa, fuerzas del suelo y centro de presión del mismo niño. Zancada 0,97 s. Es el caso principal de la simulación. |
+  | Supuesto       | —                                       | C8 tiene la fuerza extensora de P4 (0,69 N·m/kg), porque Steele no la midió. |
+
+2.2 Del modelo OpenSim al XML de MuJoCo
+------------------------------------------------------------------------------------------
+Paso 1, scripts/modelo_6y_marcha.py (OpenSim):
+  Parte del .osim original de SimTK (Male_06years_FullBody_TLSpine_OS4_v2.1):
+  - Deja igual la pelvis, el sacro y las dos piernas: cuerpos, juntas, masas, inercias,
+    geometría y los 23 músculos por pierna.
+  - Junta columna, costillas, esternón, abdomen, cabeza y brazos en un solo cuerpo
+    "torso" con la masa, el centro de masa y la inercia combinados. Lo une al sacro con
+    una junta lumbar de 3 GDL en la posición de L5–S1.
+  - Mantiene los 11 fascículos del psoas por lado. Quita los músculos del tronco y de los
+    brazos.
+  Resultado: data/opensim_6y/Male_06years_marcha.osim, con 68 músculos.
+
+Paso 2, scripts/convertir_6y_mujoco.py (MyoConverter, en sus tres pasos):
+  1. Conversión del XML: cuerpos, masas, inercias, juntas, geometría y trayectorias de
+     los músculos. Las juntas acopladas de OpenSim (traslaciones de la tibia y la rótula
+     que dependen del ángulo de rodilla, y los puntos móviles de los músculos) se
+     aproximan con polinomios y quedan como restricciones de igualdad de MuJoCo.
+  2. Cinemática muscular: optimiza las superficies de envoltura de los músculos para que
+     sus brazos de momento coincidan con los de OpenSim en todo el rango articular.
+     Error medio del reporte: 0,07 cm (desvío 0,16 cm).
+  3. Cinética muscular: ajusta los parámetros de fuerza de los músculos de MuJoCo
+     (curvas fuerza–longitud y fuerza–velocidad) para que se parezcan a los del modelo
+     de Millard de OpenSim. Error medio del reporte: 0,14 Fmax (desvío 0,08 Fmax).
+  Genera el reporte PDF de validación (nino6y_marcha_validacion.pdf, 442 páginas).
+  Resultado: nino6y_marcha_cvt3.xml (MuJoCo 2.3.7).
+
+Paso 3, scripts/ajustar_mujoco316.py (adaptación a MuJoCo 3.16 y a la marcha con
+contacto):
+  1. Quita opciones que ya no existen en MuJoCo 3.
+  2. Deja las mallas de los huesos solo como visuales, sin contacto ni masa.
+  3. Agrega una caja visual en el torso.
+  4. Agrega 4 esferas de contacto por pie (talón, antepié medial, antepié lateral y
+     dedos), de radio 8 mm, sobre la superficie inferior de las mallas del pie y con
+     fricción 1,0.
+  5. Sube la pelvis para que los pies queden apoyados en la pose inicial.
+  6. "Hornea" los acoples: MyoConverter dejaba en cada coordenada acoplada un término
+     constante, con el que en la pose cero la tibia quedaba pegada a la cadera. Se mueve
+     cada cuerpo ese término a lo largo de su eje y se resta del polinomio. Así la pose
+     cero es una pose válida (de pie, piernas extendidas) y el movimiento no cambia.
+  Resultado: modelos/nino6y_mujoco/nino6y_marcha.xml.
+
+Paso 4, al cargar el modelo (scripts/marcha_6y.py, spec_modelo):
+  MyoConverter deja todas las juntas sin límite (limited="false"): el rango está
+  escrito, pero MuJoCo no lo aplica. Se activa el límite de las rodillas (rango
+  anatómico de −120° a +10°). Sin él, con el exo empujando hacia la extensión y un
+  control muscular débil, la rodilla llegaba a 60° de hiperextensión, algo imposible.
+
+2.3 Modelo del exoesqueleto (scripts/exo.py)
+------------------------------------------------------------------------------------------
+Se agrega uno en cada pierna con exo.agregar_exo:
+  - Actuador: motor CubeMars AK60-6 V1.1 KV140, coaxial con la rodilla en el lado
+    lateral.
+    - 368 g, Ø79 × 39,5 mm, reducción 6:1.
+    - 3 N·m continuo y 9 N·m pico. Se satura a ±6 N·m por software, que es el torque
+      pico del requerimiento.
+    - La inercia del rotor reflejada (J·N² = 8,77e-4 kg·m²) se suma a la armadura de la
+      rodilla.
+  - Estructura:
+    - barras laterales de aluminio en muslo y pierna;
+    - valvas posteriores termoplásticas de 8 cm, centradas al 62,5 % de cada segmento
+      desde la rodilla;
+    - almohadilla anterior sobre la rótula (40 cm²);
+    - articulación de tobillo libre, como en Lerner;
+    - topes mecánicos: 0° en extensión (no deja hiperextender) y 100° en flexión.
+  - Masa total: 0,998 kg por pierna. El dato real es solo el del motor; el reparto del
+    resto entre las piezas es un supuesto.
+  - Convención: control positivo = torque EXTENSOR en N·m, en los dos modelos.
+  - Las piezas con masa son formas simples. Lo que se ve son mallas curvas sin masa
+    (conchas, correas, carcasa), así que la apariencia no cambia la dinámica.
+
+2.4 Sensórica: qué se usa, dónde va y por qué
+------------------------------------------------------------------------------------------
+Regla de diseño: todo sensor va en el dispositivo o sobre la piel, nunca dentro del cuerpo.
+
+a) Encoder magnético de 14 bits del motor AK60-6
+   Dónde: dentro del motor, coaxial con el eje de la rodilla.
+   Qué mide: el ángulo de la pierna respecto al muslo y, derivándolo, la velocidad de la
+     rodilla.
+   Por qué:
+   - Ya viene en el actuador, así que no suma masa ni cables.
+   - Al estar en el eje de giro mide directamente el ángulo de la rodilla, sin deriva
+     (a diferencia de integrar una IMU).
+   - Su resolución de 14 bits (~0,02°) basta para derivar la velocidad.
+   Uso en el control: detectar la OSCILACIÓN TARDÍA, cuando la rodilla se extiende a más
+     de 150 °/s.
+
+b) FSR (sensores de fuerza resistivos) en la plantilla
+   Dónde: bajo la planta del pie, uno en cada punto de apoyo (talón, antepié medial,
+     antepié lateral y dedos), en el mismo lugar que las esferas de contacto del modelo.
+     Así la suma de los FSR es igual a la fuerza de contacto del pie.
+   Qué mide: la carga vertical del pie.
+   Por qué:
+   - Es la forma más directa y robusta de saber si el pie está apoyado: contacto inicial
+     y despegue.
+   - Es lo que usa Lerner.
+   - Se ponen varios puntos porque en la marcha agachada el contacto inicial muchas
+     veces no es con el talón sino con el antepié.
+   Uso en el control: APOYO cuando la suma pasa del 10 % del peso; despegue cuando baja
+     del 5 %. La diferencia entre los dos umbrales (histéresis) evita rebotes por ruido.
+
+c) IMU (acelerómetro + giroscopio de 6 ejes), una en el muslo y otra en la pierna
+   Dónde: en la cara externa anterolateral de cada concha del exo, al 55 % del muslo y
+     al 50 % de la pierna desde la rodilla.
+   Qué mide: la orientación y la velocidad angular de cada segmento.
+   Por qué:
+   - Montadas en la concha rígida se mueven con el dispositivo, sin el artefacto de la
+     piel blanda.
+   - En la cara anterolateral no estorban al sentarse ni rozan la otra pierna.
+   - Dan redundancia: un respaldo si falla un FSR, el ángulo del muslo y de la pierna
+     respecto al suelo para registrar la postura, y detección de caídas.
+   Uso: monitoreo y respaldo. La máquina de estados no las necesita.
+
+d) Torque del motor
+   El driver lo estima a partir de la corriente. Sirve para verificar el torque entregado
+   y para limitarlo por seguridad.
+
+En el modelo MuJoCo todos estos sensores existen como sensores reales del XML:
+  - encoder_rodilla_{r,l}_pos / _vel;
+  - imu_muslo_{r,l} e imu_pierna_{r,l} (acelerómetro y giroscopio);
+  - fsr_<punto>_{r,l} (touch).
+
+2.5 Controlador (máquina de estados a 500 Hz, scripts/controlador_exo.py)
+------------------------------------------------------------------------------------------
+Es un control JERÁRQUICO en LAZO CERRADO basado en la fase de la marcha:
+  - nivel alto (estimación de fase): la máquina de estados lee los FSR y el encoder;
+  - nivel medio (ley de asistencia): torque según la fase y el avance dentro del apoyo;
+  - nivel bajo: el driver del motor controla el torque por corriente.
+Es un control de TORQUE, no de posición: no impone un ángulo a la rodilla, la asiste en
+el momento adecuado. El mismo código se usa en la Figura 3 y en la simulación con
+músculos en lazo cerrado. Es causal: en cada muestra solo usa lo medido hasta ese
+instante, como el microcontrolador real.
+
+Estados y transiciones:
+  - APOYO → OSCILACIÓN TEMPRANA: cuando la suma de los FSR baja del 5 % del peso
+    (despegue), y no antes de 150 ms desde el contacto. Este antirrebote evita que un
+    rebote del pie al pisar se tome como un despegue.
+  - OSCILACIÓN TEMPRANA → OSCILACIÓN TARDÍA: cuando la rodilla se extiende a más de
+    150 °/s (encoder).
+  - OSCILACIÓN TARDÍA → APOYO: cuando la suma de los FSR pasa del 10 % del peso
+    (contacto inicial).
+
+Torque en cada estado (perfil correctivo, por kg de masa del niño):
+  - APOYO: sigue la demanda extensora, nunca baja de 0,15 N·m/kg y nunca pasa de 4 N·m.
+  - OSCILACIÓN TEMPRANA: 0. Deja doblar la rodilla para que el pie despeje el suelo.
+  - OSCILACIÓN TARDÍA: rampa hasta 0,05 N·m/kg.
+
+El avance dentro del apoyo es el tiempo desde el contacto dividido por la duración
+estimada del apoyo. Esa duración se adapta en cada paso (promedio con la medida), y
+solo con valores entre 0,6 y 1,5 veces la estimada, para ignorar apoyos falsos.
+
+Velocidad de la rodilla: pendiente del encoder en una ventana de 10 ms (causal).
+Latencia supuesta del evento al cambio de torque: 20 ms. Saturación: ±6 N·m.
+Seguridad por software: no se manda torque extensor si la rodilla está a menos de 5°
+de flexión (además del tope mecánico de 0°).
+
+2.6 Montaje de la simulación (cómo se prueba cada hipótesis)
+------------------------------------------------------------------------------------------
+Etapa A. Reproducción cinemática (scripts/marcha_6y.py):
+  - Se imponen los ángulos medidos y la pelvis avanza de modo que el pie de apoyo no
+    resbale.
+  - Casos: niño sano, C8 sin exo, C8 con exo.
+  - Sirve para ver la marcha y como entrada de las etapas B y C.
+
+Etapa B. Dinámica inversa (scripts/dinamica_inversa_6y.py), prueba H1:
+  - Entrada: la cinemática de C8 suavizada con 12 armónicos de Fourier y su fuerza del
+    suelo y centro de presión medidos.
+  - mj_inverse da el momento neto de cada articulación. En la rodilla se suman, por
+    trabajo virtual, las traslaciones acopladas de la tibia.
+  - Torque biológico = neto − exo, el método de Lerner. Se incluye la masa del exo.
+  - Se compara: sin exo, perfil de Lerner, perfil que sigue la demanda (50 %) y perfil
+    correctivo.
+  Métricas: pico del torque extensor biológico en el apoyo y potencia biológica de
+    rodilla (Figura 2).
+
+Etapa C. Optimización estática (scripts/musculos_6y.py):
+  - En cada instante se buscan las activaciones de los 68 músculos que producen los
+    torques de la etapa B en las 10 coordenadas de las piernas, con la mínima suma de
+    activaciones al cuadrado.
+  - Lo que los músculos no alcanzan lo cubre un torque de reserva penalizado.
+  - El cuádriceps se debilita a 0,69 N·m/kg (factor 0,32) para representar la PC.
+  Salida: activaciones con y sin exo.
+
+Etapa D. Simulación directa con músculos (scripts/marcha_musculos_6y.py), prueba H2:
+  - Los músculos reciben las activaciones del niño débil con el exo puesto pero apagado.
+    La orden se adelanta 15 ms para compensar el retardo de activación.
+  - Un PD suave tipo "reflejo" en cada articulación representa el control
+    neuromuscular. Se prueban tres niveles: blando ×0,8, intermedio ×1,25 y rígido ×2,0.
+  - Un "arnés" sostiene la pelvis en horizontal y sus rotaciones. La altura queda libre,
+    así que el suelo carga todo el peso.
+  - El pie solo hace contacto durante su apoyo medido.
+  - Se corre 4 ciclos (el primero se descarta como transitorio) con paso de 1 ms.
+  - Con la MISMA orden muscular se enciende el exo con cada perfil y se mide cuánto más
+    extendida queda la rodilla a mitad del apoyo (Figura 4).
+  - El exo se controla de dos formas:
+    - "por reloj": el perfil se manda según el % del ciclo medido (sirve para comparar
+      perfiles entre sí);
+    - LAZO CERRADO: la máquina de estados de 2.5 lee los sensores DEL MODELO (FSR de la
+      plantilla y encoder del motor, con ruido, cuantización y 20 ms de latencia), y su
+      torque mueve ese mismo modelo. Es como funcionaría el dispositivo real, y es lo que
+      se muestra en el diagrama de control.
+
+Etapa E. Sensores y control (scripts/resultados_proyecto.py, Figura 3), prueba H3:
+  - Se simulan tres pasos de C8 a 500 Hz con:
+    - FSR con ruido (desvío de 0,02 pesos corporales);
+    - encoder cuantizado a 14 bits;
+    - velocidad derivada del encoder;
+    - 20 ms de latencia.
+  - La máquina de estados de 2.5 decide la fase y manda el perfil correctivo.
+  - Aquí los sensores leen la marcha MEDIDA de C8, así que el torque no cambia esa
+    marcha. Sirve para medir los errores de detección contra la fase real conocida. El
+    lazo cerrado completo se prueba en la etapa D.
+
+Etapa F. Presentación (scripts/comparar_marcha.py --musculos):
+  - Escena con tres niños lado a lado: sano (Senden), C8 simulado sin dispositivo y C8
+    simulado con el exo correctivo en lazo cerrado (control intermedio, reflejo ×1,25).
+
+2.7 Validación
+------------------------------------------------------------------------------------------
+a) Del modelo:
+   - reporte de validación de MyoConverter;
+   - conservación de masa y cinemática en los ajustes (sección 1.5).
+b) De la dinámica inversa:
+   - forma del momento de rodilla contra los datos medidos: sano vs Senden r = 0,81, P4
+     vs Lerner r = 0,95;
+   - residuales de la pelvis como medida de cuánto encajan la cinemática y las fuerzas.
+c) De la simulación con músculos:
+   - con el exo apagado debe seguir la rodilla medida de C8, con 2,6–6,2° RMS según el
+     nivel de reflejo;
+   - el nivel blando (×0,8) se aleja ~12° y por eso no se usa para conclusiones.
+d) De las hipótesis:
+   - H1 se acepta si el pico extensor biológico baja con el exo. Resultado: de 0,40 a
+     ~0,22–0,26 N·m/kg, alrededor de −40 %.
+   - H2 se acepta si con el perfil correctivo la rodilla queda más extendida a mitad del
+     apoyo que con las alternativas. Resultado:
+
+     | Perfil                                | Control intermedio | Control rígido |
+     |---------------------------------------|--------------------|----------------|
+     | Correctivo, lazo cerrado (sensores)   | +5,3°              | +2,2°          |
+     | Correctivo, por reloj                 | +3,5°              | +2,7°          |
+     | Perfil de Lerner (por reloj)          | +3,0°              | +1,3°          |
+     | Sigue la demanda (por reloj)          | +0,2°              | +1,3°          |
+
+   - En lazo cerrado la fase de apoyo detectada coincide con el apoyo real en el 98,9 %
+     (intermedio) y el 99,4 % (rígido) de las muestras.
+   - Frente a NO llevar dispositivo (la masa del exo cuesta ~3°), la ganancia neta del
+     correctivo en lazo cerrado es +2,5° (intermedio) y +3,3° (rígido).
+   - Con control blando (×0,8) el correctivo no es estable, ni por reloj ni en lazo
+     cerrado. Ese nivel ya no seguía bien a C8 con el exo apagado (~12°).
+   - El resultado se contrasta con los +12° que midió Lerner en niños reales. Se espera
+     la misma dirección del efecto con una magnitud menor, porque la simulación no
+     incluye la adaptación del niño a lo largo de varias sesiones.
+   - H3 se acepta si el error de detección es mucho menor que el paso (~1 s) y la
+     latencia es ≤ 20 ms. Resultado: contacto +3 ms, despegue −4,7 ms.
+e) Costo del dispositivo:
+   - Se compara el exo apagado con no llevar dispositivo. La masa de ~1 kg por pierna
+     cuesta 2–3° de flexión extra.
+   - El perfil correctivo también aumenta algo el esfuerzo flexor del niño (0,12 N·m/kg)
+     y la absorción al final de la oscilación.
+   - Estos costos se reportan junto con los beneficios.
+
+2.8 Supuestos y limitaciones principales
+------------------------------------------------------------------------------------------
+- C8 tiene la fuerza extensora de P4 (no medida en C8).
+- La espasticidad no está en los músculos del modelo. Se representa en el control (reflejo).
+- La optimización estática da una reducción OPTIMISTA de la actividad extensora:
+  - El método supone que el niño produce exactamente el torque que necesita con el mínimo
+    esfuerzo (mínima suma de activaciones al cuadrado), sin co-contracción.
+  - Con el perfil correctivo, la activación media del vasto en el apoyo baja de 0,27 a
+    0,15 (≈ −45 %). Esa caída sigue a la del momento extensor (Lerner: −54 %).
+  - En niños reales la actividad extensora medida por Lerner bajó solo un 16 % en
+    promedio. Los niños con PC mantienen parte de la activación por co-contracción y
+    espasticidad.
+  - Por eso la reducción de activación del modelo se toma como un límite superior del
+    beneficio, no como la reducción esperada.
+  - Lo que sí coincide con Lerner es el aumento del esfuerzo flexor: en el modelo el
+    niño suma ~0,12 N·m/kg de torque flexor a mitad del apoyo, y Lerner midió mayor
+    actividad flexora en algunos participantes.
+- La simulación con músculos usa un control simplificado (activaciones de la optimización
+  estática + reflejo PD) y un arnés en la pelvis. No predice cómo el niño cambiaría su
+  estrategia con el uso prolongado.
+- En el lazo cerrado, el contacto de cada pie con el suelo se activa durante su apoyo
+  medido (con el contacto siempre activo el pie de oscilación roza y tropieza). Por eso
+  el contacto inicial que ven los FSR sigue a la marcha medida. La oscilación tardía
+  (encoder), el avance dentro del apoyo y el torque sí salen de lo que pasa en la
+  simulación.
+- En la simulación con músculos el pie de oscilación penetra 1–2 cm en el suelo al final
+  de la oscilación, porque la pelvis simulada queda ~15 mm más baja que la medida.
+- El reparto de la masa del exo entre piezas (salvo el motor) es un supuesto de diseño.
+- Los resultados se interpretan como efectos RELATIVOS entre perfiles (con vs sin exo),
+  no como predicciones absolutas para un paciente.
+
+
+3. REFERENCIAS
+==========================================================================================
+
+Modelo musculoesquelético
+------------------------------------------------------------------------------------------
+[1] Schmid, S., Burkhart, K. A., Allaire, B. T., Grindle, D., & Anderson, D. E. (2020).
+    Musculoskeletal full-body models including a detailed thoracolumbar spine for children
+    and adolescents aged 6–18 years. Journal of Biomechanics, 102, 109305.
+    https://doi.org/10.1016/j.jbiomech.2019.07.049  (verificar volumen y número)
+    Origen de Male_06years_FullBody_TLSpine_OS4_v2.1.osim (SimTK, spine-children).
+
+[2] Delp, S. L., Loan, J. P., Hoy, M. G., Zajac, F. E., Topp, E. L., & Rosen, J. M. (1990).
+    An interactive graphics-based model of the lower extremity to study orthopaedic
+    surgical procedures. IEEE Transactions on Biomedical Engineering, 37(8), 757–767.
+    https://doi.org/10.1109/10.102791  (verificar)
+    Base de las piernas del modelo (set muscular Gait2354/2392).
+
+[3] Millard, M., Uchida, T., Seth, A., & Delp, S. L. (2013). Flexing computational muscle:
+    Modeling and simulation of musculotendon dynamics. Journal of Biomechanical
+    Engineering, 135(2), 021005. https://doi.org/10.1115/1.4023390  (verificar)
+    Modelo de músculo (Millard2012) del .osim.
+
+Conversión a MuJoCo y simuladores
+------------------------------------------------------------------------------------------
+[4] Wang, H., Caggiano, V., Durandau, G., Sartori, M., & Kumar, V. (2022). MyoSim: Fast and
+    physiologically realistic MuJoCo models for musculoskeletal and exoskeletal studies.
+    En 2022 International Conference on Robotics and Automation (ICRA) (pp. 8104–8111).
+    IEEE.
+
+[5] Ikkala, A., & Hämäläinen, P. (2022). Converting biomechanical models from OpenSim to
+    MuJoCo. En Converging Clinical and Engineering Research on Neurorehabilitation IV
+    (ICNR 2020) (pp. 277–281). Springer.
+    [4] y [5] son las dos referencias que pide citar la documentación de MyoConverter.
+
+[6] Todorov, E., Erez, T., & Tassa, Y. (2012). MuJoCo: A physics engine for model-based
+    control. En 2012 IEEE/RSJ International Conference on Intelligent Robots and Systems
+    (pp. 5026–5033). https://doi.org/10.1109/IROS.2012.6386109  (verificar)
+
+[7] Seth, A., Hicks, J. L., Uchida, T. K., Habib, A., Dembia, C. L., Dunne, J. J., …
+    Delp, S. L. (2018). OpenSim: Simulating musculoskeletal dynamics and neuromuscular
+    control to study human and animal movement. PLOS Computational Biology, 14(7),
+    e1006223. https://doi.org/10.1371/journal.pcbi.1006223  (verificar)
+
+Datos de marcha
+------------------------------------------------------------------------------------------
+[8] Senden, R., Marcellis, R., Meijer, K., Willems, P., Lenssen, T., Staal, H., Janssen, Y.,
+    Groen, V., Vermeulen, R. J., & Witlox, M. (2023). Dataset of 3D gait analysis in
+    typically developing children walking at three different speeds on an instrumented
+    treadmill in virtual reality. Data in Brief, 48, 109142.
+    https://doi.org/10.1016/j.dib.2023.109142
+    Fuente de 07_AgeGroups_slow.xlsx (OSF, 3xqew): caso sano, 3 a 6 años, velocidad lenta.
+
+[9] Lerner, Z. F., Damiano, D. L., & Bulea, T. C. (2017). The effects of exoskeleton
+    assisted knee extension on lower-extremity gait kinematics, kinetics, and muscle
+    activity in children with cerebral palsy. Scientific Reports, 7, 13512.
+    https://doi.org/10.1038/s41598-017-13554-2
+    Fuente de la rodilla y el torque del exo de P4 (lerner_P4.csv), la talla, el peso y la
+    fuerza de P4, y el controlador del exoesqueleto.
+
+[10] Steele, K. M., Seth, A., Hicks, J. L., Schwartz, M. S., & Delp, S. L. (2010). Muscle
+     contributions to support and progression during single-limb stance in crouch gait.
+     Journal of Biomechanics, 43(11), 2099–2105.
+     https://doi.org/10.1016/j.jbiomech.2010.04.003
+     Fuente de CrouchGaitSimulations-latest.zip (SimTK, crouchgait): casos crouch y
+     crouch_exo (niño C8).
